@@ -15,6 +15,11 @@
   --cursor-pointer: pointer;
 }
 
+/* Branch v13: the active tool the Stagecraft group needs there does nothing and is not shown (scripts/stagecraft.mjs). */
+#scene-controls li:has(> [data-tool="stagecraft-no-tool"]) {
+  display: none;
+}
+
 /* Prefix colours of Faction and Scene tags. Foundry has only four status colours (--color-level-*), all taken by
    the other prefixes. As markers they keep at least 3:1 against the dark tile scrim and the light and dark window
    backgrounds of both themes (Faction 4.8:1 on --color-cool-5, 3.3:1 on --color-light-2; Scene, a blue green
@@ -144,11 +149,86 @@
   }
 
   /* On/off switch for a world setting of the browser (e.g. collapse the sidebar): filled while on, like the
-     chosen card position; the tooltip says on or off as well. */
-  .stage-browser-toggle[aria-pressed="true"] {
+     chosen card position; the tooltip says on or off as well. The button of search scopes and sort looks the same
+     while either differs from the default (no aria-pressed: it opens a popover, its label names the state). */
+  :is(.stage-browser-toggle[aria-pressed="true"], .stage-view-toggle.active) {
     background: var(--stage-selected-color);
     border-color: var(--stage-selected-color);
     color: var(--color-cool-5);
+  }
+
+  /* Pickers in the header (card position, stage transition): a button showing the value in force, opening a small
+     menu (a popover anchored to it where the browser supports it, centred otherwise). The entry in force has a
+     check, the card position's default a note. The menu frame is shared with the history "Recently shown". */
+  .header-picker-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--spacer-2);
+    padding-inline: var(--stage-gap);
+  }
+
+  :is(.header-picker-menu, .card-history-menu) {
+    min-inline-size: 14rem;
+    padding: var(--stage-gap-tight);
+    border: var(--spacer-2) solid var(--color-border);
+    border-radius: var(--stage-tile-radius);
+    background: var(--color-cool-5-90);
+    color: var(--stage-overlay-text);
+    box-shadow: var(--stage-popup-shadow);
+
+    button {
+      display: flex;
+      align-items: center;
+      gap: var(--stage-gap);
+      justify-content: flex-start;
+      border-color: transparent;
+      background: none;
+      color: inherit;
+
+      &:hover,
+      &:focus-visible {
+        background: var(--stage-overlay-scrim);
+      }
+    }
+
+    /* As specific as the header rule for its buttons (inline-size: auto), which would otherwise win. */
+    button:not(.icon) {
+      inline-size: 100%;
+    }
+  }
+
+  .header-picker-title {
+    margin: 0;
+    padding: var(--stage-gap-tight) var(--stage-gap);
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-12);
+  }
+
+  .header-picker-label {
+    flex: 1;
+    text-align: start;
+  }
+
+  .header-picker-default {
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-12);
+  }
+
+  .header-picker-check {
+    visibility: hidden;
+  }
+
+  .header-picker-menu [aria-pressed="true"] .header-picker-check {
+    visibility: visible;
+  }
+
+  @supports (position-area: block-end) {
+    :is(.header-picker-menu, .card-history-menu) {
+      inset: auto;
+      margin: var(--stage-gap-tight) 0 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
   }
 
   .stage-browser-search {
@@ -156,6 +236,20 @@
     align-items: center;
     gap: var(--stage-gap-tight);
     flex: 1 1 var(--stage-search-min-inline-size);
+  }
+
+  /* The info button also shows whether the GM data is saved (gm-data.mjs): unchanged while saved or loading,
+     coloured while changes wait, red with an exclamation mark instead of the "i" after an error (so not by colour
+     alone; the label and the tooltip say it in words). */
+  .stage-browser-info {
+    &[data-state="pending"] {
+      color: var(--color-level-warning);
+    }
+
+    &[data-state="error"] {
+      color: var(--color-level-error);
+      border-color: var(--color-level-error);
+    }
   }
 
   /* ----- Notice after a scan: things to review ----- */
@@ -315,6 +409,22 @@
       align-items: center;
       gap: var(--stage-gap-tight);
     }
+
+    fieldset + fieldset {
+      margin-block-start: var(--stage-gap);
+    }
+
+    /* "Grouped by" and its prefix in one row. */
+    .stage-sort-mode {
+      display: flex;
+      align-items: center;
+      gap: var(--stage-gap);
+
+      select {
+        flex: 1;
+        min-inline-size: 0;
+      }
+    }
   }
 
   @supports (position-area: block-end) {
@@ -451,6 +561,37 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(var(--stage-tile-min-inline-size), 1fr));
     gap: var(--stage-tile-gap);
+  }
+
+  /* Grouped sort: a heading over the full width before each group, with the number of its visible tiles. */
+  .stage-group-heading {
+    grid-column: 1 / -1;
+    margin: var(--stage-gap) 0 0;
+
+    &:first-child {
+      margin-block-start: 0;
+    }
+
+    &[hidden] {
+      display: none;
+    }
+
+    h2 {
+      display: flex;
+      align-items: baseline;
+      gap: var(--stage-gap);
+      margin: 0;
+      padding-block-end: var(--stage-gap-tight);
+      border-block-end: 1px solid var(--color-border);
+      font-family: inherit;
+      font-size: var(--font-size-14);
+    }
+
+    .stage-group-count {
+      color: var(--color-text-subtle);
+      font-size: var(--font-size-12);
+      font-weight: normal;
+    }
   }
 
   /* Every tile has the same height: a fixed-ratio image and a single-line name. Variants and (later) tags
@@ -617,15 +758,24 @@
     pointer-events: auto;
   }
 
-  /* Top overlay: checkbox and full name in the first row, variant buttons below. Name and variants appear
-     on hover (opacity only, so they stay reachable with the keyboard); the checkbox also while selected.
-     The overlay itself lets clicks through to the tile button; only checkbox and variant buttons take them. */
+  /* A click on a tag adds it to the filter (scripts/apps/media-browser.mjs). */
+  .stage-tile-footer .stage-tile-tag {
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  /* Top overlay: checkbox, full name and magnifier in the first row, variant buttons below. Name, magnifier and
+     variants appear on hover (opacity only, so they stay reachable with the keyboard); the checkbox also while
+     selected. The overlay itself lets clicks through to the tile button; only its controls take them. */
   .stage-tile-top {
     position: absolute;
     inset-block-start: 0;
     inset-inline: 0;
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 1fr auto;
     align-items: start;
     gap: var(--stage-gap-tight) var(--stage-gap);
     padding: var(--stage-overlay-inset) var(--stage-overlay-inset) var(--stage-gap);
@@ -644,7 +794,7 @@
       opacity: 0;
     }
 
-    > :is(.stage-tile-name, .stage-tile-variants) {
+    > :is(.stage-tile-name, .stage-tile-peek, .stage-tile-variants) {
       opacity: 0;
     }
 
@@ -661,7 +811,7 @@
       opacity: 1;
     }
 
-    > :is(.stage-tile-name, .stage-tile-variants) {
+    > :is(.stage-tile-name, .stage-tile-peek, .stage-tile-variants) {
       opacity: 1;
       pointer-events: auto;
     }
@@ -716,6 +866,36 @@
       .stage-tile-name-icon {
         display: inline;
       }
+    }
+  }
+
+  /* Magnifier at the end of the name row: the image large while held (scripts/apps/image-peek.mjs). */
+  .stage-tile-peek {
+    --peek-size: calc(var(--font-size-12) + 2 * var(--stage-gap-tight));
+
+    display: grid;
+    place-items: center;
+    inline-size: var(--peek-size);
+    block-size: var(--peek-size);
+    min-block-size: 0;
+    padding: 0;
+    border: none;
+    border-radius: var(--stage-tile-radius);
+    background: var(--stage-overlay-scrim);
+    color: var(--stage-overlay-text);
+    font-size: var(--font-size-12);
+    cursor: zoom-in;
+    pointer-events: none;
+
+    &:hover {
+      background: var(--stage-overlay-scrim);
+      color: var(--stage-overlay-text);
+      box-shadow: 0 0 0 var(--stage-hairline) var(--stage-overlay-text);
+    }
+
+    &:focus-visible {
+      outline: var(--stage-focus-ring-width) solid var(--stage-focus-ring-color);
+      box-shadow: none;
     }
   }
 
@@ -1016,10 +1196,11 @@
   initial-value: 0deg;
 }
 
-/* The previous stage image while the next one is drawn (scripts/stage-hold.mjs): right above the canvas (same
-   z-index, later in the DOM), below the cards and the UI; fitted like the locked view, the bar colour behind it.
-   The stage transition animates the layer itself (opacity or a mask). Dip to black: a black layer on top; once
-   black, image and bar colour go, so the layer fading out reveals the new stage. */
+/* The previous stage while the next one is drawn (scripts/stage-hold.mjs): right above the canvas (same z-index,
+   later in the DOM), below the cards and the UI. A copy of the canvas, as large as the canvas; only if the copy
+   failed the image, fitted like the locked view with the bar colour behind it. The stage transition animates the
+   layer itself (opacity or a mask). Dip to black: a black layer on top; once black, picture and bar colour go, so
+   the layer fading out reveals the new stage. */
 .stagecraft.stage-hold {
   position: fixed;
   inset: 0;
@@ -1027,10 +1208,13 @@
   pointer-events: none;
   background: var(--stage-hold-color, var(--color-cool-5));
 
-  img {
+  img, canvas {
     display: block;
     inline-size: 100%;
     block-size: 100%;
+  }
+
+  img {
     object-fit: var(--stage-hold-fit, cover);
   }
 
@@ -1044,7 +1228,7 @@
   &.black {
     background: none;
 
-    img {
+    img, canvas {
       visibility: hidden;
     }
   }
@@ -1074,8 +1258,8 @@
      with a slight zoom. A leaving card is taken out of the row where it stands and fades there while the others
      close up at the same time.
    - a1b1 … a1b4: the slot opens from 0 once the image is ready, the others glide apart and the size glides along;
-     the card fades in with a slight zoom (b1), turns over like a playing card (b2), comes in from above (b3) or
-     fades only (b4). Leaving runs in reverse: first the card, then the slot closes.
+     the card fades in with a slight zoom (b1), turns from edge-on to its front once the slot is open (b2), comes
+     in from above (b3) or fades only (b4). Leaving runs in reverse: first the card, then the slot closes.
    - simple: fade with a small shift; the others jump to their new place. */
 .stagecraft.card-layer {
   --card-gap: var(--spacer-16);
@@ -1202,6 +1386,7 @@
   }
 
   .card-layer-face {
+    position: relative;
     flex: none;
     inline-size: calc(var(--card-height) * var(--card-aspect, 0.6667));
     block-size: var(--card-height);
@@ -1222,18 +1407,140 @@
     opacity: 1;
   }
 
-  /* GM only: a click on a card sets it as speaker. Hover and press each look different. */
+  /* The name tag of a card whose name the players do not know, over the name plate of the image (card-layer.mjs
+     sets its place in percent). The mask is the soft edge of the reveal "wipe"; at rest it shows the whole tag. */
+  .card-layer-name-tag {
+    position: absolute;
+    transform-origin: 50% 100%;
+    mask-image: linear-gradient(to right, transparent 0 40%, black 60% 100%);
+    mask-size: 300% 100%;
+    mask-repeat: no-repeat;
+    mask-position: 100% 0;
+
+    img {
+      object-fit: fill;
+    }
+  }
+
+  /* Its name tag could not be loaded: the card stays hidden rather than show the name. */
+  .card-layer-card.name-tag-failed .card-layer-face {
+    visibility: hidden;
+  }
+
+  /* GM only: a click on a card sets it as speaker; its menu (card-layer.mjs) shows while the pointer is on it. */
   &.gm .card-layer-card.ready:not([data-closing]) .card-layer-face {
     pointer-events: auto;
     cursor: pointer;
+  }
 
-    &:hover {
-      outline: var(--spacer-2) solid var(--color-warm-1);
-      outline-offset: var(--spacer-2);
+  /* The menu below the card (above it at the bottom, beside it in a column). Its frame reaches the card, so the
+     pointer keeps the hover on the way into it. A speaking card is larger: the menu moves by that much. */
+  .card-layer-card {
+    position: relative;
+  }
+
+  .card-layer-menu {
+    --card-menu-gap: var(--spacer-8);
+    --card-menu-grow: 0px;
+
+    position: absolute;
+    inset-block-start: calc(100% + var(--card-menu-grow));
+    inset-inline-start: 50%;
+    z-index: 1;
+    display: none;
+    padding-block-start: var(--card-menu-gap);
+    translate: -50% 0;
+    pointer-events: auto;
+  }
+
+  &.gm .card-layer-card.ready:not([data-closing]):hover {
+    z-index: 2;
+
+    .card-layer-menu {
+      display: block;
+    }
+  }
+
+  .card-layer-card.ready.speaking .card-layer-menu {
+    --card-menu-grow: calc(var(--card-height) * (var(--card-speaking-scale) - 1));
+  }
+
+  &[data-position="center"] .card-layer-card.ready.speaking .card-layer-menu {
+    --card-menu-grow: calc(var(--card-height) * (var(--card-speaking-scale) - 1) / 2);
+  }
+
+  &[data-position="bottom"] .card-layer-menu {
+    inset-block: auto calc(100% + var(--card-menu-grow));
+    padding-block: 0 var(--card-menu-gap);
+  }
+
+  &:is([data-position="left"], [data-position="right"]) .card-layer-menu {
+    inset-block-start: 0;
+    padding-block: 0;
+    translate: none;
+  }
+
+  &[data-position="left"] .card-layer-menu {
+    inset-inline: calc(100% + var(--card-menu-grow)) auto;
+    padding-inline-start: var(--card-menu-gap);
+  }
+
+  &[data-position="right"] .card-layer-menu {
+    inset-inline: auto calc(100% + var(--card-menu-grow));
+    padding-inline-end: var(--card-menu-gap);
+  }
+
+  .card-layer-menu-list {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 11rem;
+    padding: var(--spacer-4);
+    border: 1px solid var(--color-cool-4);
+    border-radius: var(--spacer-8);
+    background: var(--color-cool-5);
+    box-shadow: 0 0.375rem 1.125rem rgb(0 0 0 / 50%);
+    color: var(--color-light-1);
+
+    button {
+      display: flex;
+      align-items: center;
+      gap: var(--spacer-8);
+      inline-size: 100%;
+      block-size: auto;
+      padding: var(--spacer-4) var(--spacer-8);
+      border: none;
+      border-radius: var(--spacer-4);
+      background: none;
+      color: inherit;
+      justify-content: flex-start;
+      font-size: var(--font-size-14);
+      text-align: start;
+      white-space: nowrap;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--color-cool-4);
+        box-shadow: none;
+        color: inherit;
+      }
+
+      &[hidden] {
+        display: none;
+      }
+
+      /* A fixed slot for the icon keeps the labels aligned. */
+      i {
+        flex: none;
+        inline-size: 1rem;
+        text-align: center;
+        color: var(--stagecraft-accent);
+      }
     }
 
-    &:active {
-      outline-color: var(--stage-current-color);
+    hr {
+      margin: var(--spacer-4) var(--spacer-2);
+      border: none;
+      border-block-start: 1px solid var(--color-cool-4);
     }
   }
 
@@ -1248,19 +1555,27 @@
     scale: var(--card-zoom);
   }
 
+  /* A quarter turn: the slot opens with the card edge-on (unseen), then it turns to its front with a slight
+     overshoot, so it is never seen mirrored (it becomes visible while edge-on). Leaving, it turns edge-on again and
+     fades only over the last part of the turn, so it does not vanish abruptly; then the slot closes. Durations,
+     delays and curves follow the face's transition properties: opacity, translate, scale, rotate, filter. */
   &[data-transition="a1b2"] {
     .card-layer-face {
-      transition-duration: 520ms;
-      transition-timing-function: cubic-bezier(0.3, 0.7, 0.3, 1);
+      transition-duration: 1ms, 380ms, 380ms, 380ms, 380ms;
+      transition-delay: var(--card-slot), 0s, 0s, var(--card-slot), 0s;
+      transition-timing-function: ease, ease, ease, cubic-bezier(0.34, 1.55, 0.64, 1), ease;
     }
 
     .card-layer-card:not(.ready) .card-layer-face {
-      rotate: y 180deg;
+      rotate: y 90deg;
     }
 
     .card-layer-card[data-closing] .card-layer-face {
-      rotate: y -180deg;
-      transition-duration: 420ms;
+      rotate: y -90deg;
+      transition-duration: calc(var(--card-exit) * 0.4), var(--card-exit), var(--card-exit), var(--card-exit),
+        var(--card-exit);
+      transition-delay: calc(var(--card-exit) * 0.6), 0s, 0s, 0s, 0s;
+      transition-timing-function: ease-out, ease-in, ease-in, ease-in, ease-in;
     }
   }
 
@@ -1375,25 +1690,123 @@
     text-decoration: none;
   }
 
-  /* "Speaking" toggle at the top end of a shown card the clicks work on (class "working": in the cast, or in the
-     draft in planning mode; not "covered", i.e. hidden there), visible without hover. A hidden one shows an eye
-     in the same place. */
-  :is(.stage-tile-speaking, .stage-tile-covered) {
-    --speaking-size: calc(var(--font-size-12) + 2 * var(--stage-gap-tight));
+  /* The top of a card tile: a pill at the top end with the marks that always apply, growing into a toolbar over
+     the whole width on hover or focus (checkbox at the start, marks and magnifier at the end); the name below it.
+     The marks never take room from the name or the tags. */
+  .card-tile-top {
+    --card-pill-size: calc(var(--font-size-12) + 2 * var(--stage-gap-tight));
 
-    position: absolute;
-    inset-block-start: var(--stage-overlay-inset);
-    inset-inline-end: var(--stage-overlay-inset);
-    display: none;
-    inline-size: var(--speaking-size);
-    block-size: var(--speaking-size);
-    min-block-size: 0;
-    padding: 0;
-    border: none;
-    border-radius: var(--stage-tile-radius);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--stage-gap-tight);
+
+    > .stage-tile-name-static {
+      align-self: stretch;
+      padding-inline: var(--stage-gap-tight);
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .card-tile-pill {
+    display: flex;
+    align-items: center;
+    align-self: flex-end;
+    inline-size: fit-content;
+    min-inline-size: var(--card-pill-size);
+    block-size: var(--card-pill-size);
+    border-radius: calc(var(--card-pill-size) / 2);
     background: var(--stage-overlay-scrim);
     color: var(--stage-overlay-text);
     font-size: var(--font-size-12);
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    interpolate-size: allow-keywords;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: inline-size var(--stage-reveal-duration) ease-out, opacity var(--stage-reveal-duration) ease-out;
+    }
+
+    /* The checkbox and the magnifier take no room until the toolbar opens. */
+    > :is(.stage-tile-check, .stage-tile-peek) {
+      flex: none;
+      inline-size: 0;
+      margin: 0;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    > .stage-tile-check {
+      box-shadow: none;
+    }
+  }
+
+  .card-tile-pill-gap {
+    flex: 1;
+  }
+
+  /* Visible at rest while it holds a mark: the speaking toggle of a shown card, the unknown name, the variants. */
+  .stage-tile.working:not(.covered) .card-tile-pill,
+  .card-tile-pill:has(> .card-tile-mark) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* The toolbar: on hover or focus, and in selection mode (without the name). */
+  :is(.stage-tile:is(:hover, :focus-within), &.selecting .stage-tile) .card-tile-pill {
+    align-self: stretch;
+    inline-size: auto;
+    opacity: 1;
+    pointer-events: auto;
+
+    > .stage-tile-check {
+      inline-size: var(--stage-check-box-size);
+      margin-inline: var(--stage-gap-tight);
+      box-shadow: 0 0 0 var(--stage-hairline) var(--stage-check-ring-color);
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  .stage-tile:is(:hover, :focus-within) .card-tile-pill > .stage-tile-peek {
+    inline-size: var(--card-pill-size);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Items of the pill: round, on its backing. */
+  .card-tile-pill > :is(.stage-tile-speaking, .stage-tile-peek) {
+    display: grid;
+    place-items: center;
+    block-size: var(--card-pill-size);
+    min-block-size: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+
+    &:hover {
+      background: none;
+      box-shadow: none;
+      color: var(--stagecraft-accent);
+    }
+
+    &:focus-visible {
+      outline: var(--stage-focus-ring-width) solid var(--stage-focus-ring-color);
+      outline-offset: calc(-1 * var(--stage-focus-ring-width));
+    }
+  }
+
+  /* "Speaking" toggle on a shown card the clicks work on (class "working": in the cast, or in the draft in planning
+     mode; not "covered", i.e. hidden there). */
+  .card-tile-pill > .stage-tile-speaking {
+    display: none;
+    flex: none;
+    inline-size: var(--card-pill-size);
     pointer-events: auto;
 
     &[aria-pressed="true"] {
@@ -1402,73 +1815,39 @@
     }
   }
 
-  .stage-tile.working:not(.covered) .stage-tile-speaking,
-  .stage-tile.covered .stage-tile-covered {
+  .stage-tile.working:not(.covered) .card-tile-pill > .stage-tile-speaking {
     display: grid;
-    place-items: center;
   }
 
-  /* Leave room for the toggle next to the name. */
-  .stage-tile.working .stage-tile-top {
-    padding-inline-end: calc(2 * var(--stage-overlay-inset) + var(--font-size-12) + 2 * var(--stage-gap-tight));
-  }
-
-  /* Position picker in the header: one group of icon buttons, the position in force pressed. */
-  /* Card position: a button showing the current position, opening a small menu (a popover anchored to it where
-     the browser supports it, centred otherwise). The current entry has a check, the default position a note. */
-  .card-position-toggle {
+  .card-tile-mark {
+    flex: none;
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: var(--spacer-2);
-    padding-inline: var(--stage-gap);
+    min-inline-size: var(--card-pill-size);
+    padding-inline: var(--stage-gap-tight);
+    line-height: 1;
   }
 
-  /* Shared by the card position menu and the history "Recently shown" (in the strip). */
-  :is(.card-position-menu, .card-history-menu) {
-    min-inline-size: 14rem;
-    padding: var(--stage-gap-tight);
-    border: var(--spacer-2) solid var(--color-border);
-    border-radius: var(--stage-tile-radius);
-    background: var(--color-cool-5-90);
-    color: var(--stage-overlay-text);
-    box-shadow: var(--stage-popup-shadow);
-
-    button {
-      display: flex;
-      align-items: center;
-      gap: var(--stage-gap);
-      inline-size: 100%;
-      justify-content: flex-start;
-      border-color: transparent;
-      background: none;
-      color: inherit;
-
-      &:hover,
-      &:focus-visible {
-        background: var(--stage-overlay-scrim);
-      }
-    }
+  /* A selected card at rest: a round mark at the top start; on hover the checkbox of the toolbar takes over. */
+  .card-tile-selected {
+    position: absolute;
+    inset-block-start: var(--stage-overlay-inset);
+    inset-inline-start: var(--stage-overlay-inset);
+    display: none;
+    place-items: center;
+    inline-size: var(--card-pill-size);
+    block-size: var(--card-pill-size);
+    border-radius: 50%;
+    background: var(--stage-selected-color);
+    color: var(--stage-selected-text-color);
+    font-size: var(--font-size-11);
   }
 
-  .card-position-menu-title {
-    margin: 0;
-    padding: var(--stage-gap-tight) var(--stage-gap);
-    color: var(--color-text-subtle);
-    font-size: var(--font-size-12);
-  }
-
-  .card-position-menu-label {
-    flex: 1;
-    text-align: start;
-  }
-
-  .card-position-menu-default {
-    color: var(--color-text-subtle);
-    font-size: var(--font-size-12);
-  }
-
-  .card-position-menu-check {
-    visibility: hidden;
+  /* Not in selection mode, where the toolbar shows every checkbox. */
+  &:not(.selecting) .stage-tile.selected:not(:hover, :focus-within) .card-tile-selected {
+    display: grid;
   }
 
   /* History entry: the whole row shows it again; the save button beside it makes it a dialog. */
@@ -1509,19 +1888,6 @@
     flex: none;
     color: var(--color-text-subtle);
     font-size: var(--font-size-12);
-  }
-
-  .card-position-menu [aria-pressed="true"] .card-position-menu-check {
-    visibility: visible;
-  }
-
-  @supports (position-area: block-end) {
-    :is(.card-position-menu, .card-history-menu) {
-      inset: auto;
-      margin: var(--stage-gap-tight) 0 0;
-      position-area: block-end span-inline-start;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-    }
   }
 
   /* Planning mode: the cards of the draft get a dashed ring just inside the tile, so it never collides with the
@@ -1888,10 +2254,26 @@
 
 .stagecraft.dialog-properties {
   .window-content,
+  .dialog-properties-body,
   .dialog-properties-part {
     display: flex;
     flex-direction: column;
     gap: var(--spacer-12);
+  }
+
+  /* Foundry caps the window at the viewport and clips its content; name, cards, stage and tags scroll together
+     above the footer, which keeps "Save" in view. A little padding keeps focus rings from being cut off. */
+  .dialog-properties-body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--spacer-4);
+    margin: calc(-1 * var(--spacer-4));
+  }
+
+  .dialog-properties-actions {
+    flex: none;
   }
 
   .dialog-properties-field {
@@ -2058,7 +2440,12 @@
   --thumb-cache-gap-tight: var(--spacer-4);
   --thumb-cache-progress-color: var(--stagecraft-accent);
 
+  /* Foundry clips .window-content (overflow: hidden); the part itself scrolls. */
   .thumb-cache {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: var(--thumb-cache-gap);
@@ -2147,7 +2534,15 @@
   --tag-editor-radius: var(--spacer-4);
   --tag-editor-marker-width: var(--spacer-4);
 
+  /* Foundry caps the window at the viewport and clips its content; so the body scrolls above the footer, which
+     keeps "Save" in view. A little padding keeps focus rings at the edges from being cut off by the scroll box. */
   .tag-editor-body {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--tag-editor-gap-tight);
+    margin: calc(-1 * var(--tag-editor-gap-tight));
     display: flex;
     flex-direction: column;
     gap: var(--tag-editor-gap);
@@ -2222,6 +2617,21 @@
 
     &.added .tag-editor-name {
       font-weight: bold;
+    }
+
+    /* Renamed: the old name struck through, the new one in bold. */
+    .tag-editor-old {
+      text-decoration: line-through;
+      color: var(--color-text-secondary);
+    }
+
+    .tag-editor-new {
+      font-weight: bold;
+    }
+
+    .tag-editor-rename {
+      flex: 1;
+      min-inline-size: 0;
     }
 
     button {
@@ -2334,12 +2744,65 @@
 
 /* ---------- Tag export / import window ---------- */
 
+.stagecraft.gm-data-backups {
+  --gm-data-backups-gap: var(--spacer-8);
+  --gm-data-backups-gap-tight: var(--spacer-4);
+
+  /* Foundry clips .window-content (overflow: hidden); the part itself scrolls. */
+  .gm-data-backups-body {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: var(--gm-data-backups-gap);
+  }
+
+  .gm-data-backups-status {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--gm-data-backups-gap-tight) var(--spacer-16);
+    margin: 0;
+
+    dt {
+      font-weight: bold;
+    }
+
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  :is(.gm-data-backups-hint, .gm-data-backups-note) {
+    margin: 0;
+  }
+
+  .gm-data-backups-table {
+    margin: 0;
+
+    td:last-child {
+      text-align: end;
+    }
+
+    button {
+      inline-size: auto;
+    }
+  }
+}
+
 .stagecraft.tag-transfer {
   --tag-transfer-gap: var(--spacer-8);
   --tag-transfer-gap-tight: var(--spacer-4);
   --tag-transfer-list-max-block-size: 16rem;
 
+  /* Foundry clips .window-content (overflow: hidden); the part itself scrolls. */
   .tag-transfer {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: var(--spacer-16);
@@ -2442,6 +2905,21 @@
       color: var(--color-level-error);
       text-decoration: line-through;
     }
+  }
+
+  /* Stage or card, before the tile name (per-tile import). */
+  .tag-transfer-kind {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-12);
+  }
+
+  /* A tag no file in the world carries yet (often a typo): marked with a word, not only colour. */
+  .tag-transfer-fresh {
+    padding-inline: var(--spacer-4);
+    border: var(--spacer-2) solid currentcolor;
+    border-radius: var(--spacer-4);
+    font-weight: bold;
+    color: var(--color-level-warning);
   }
 }
 
@@ -2619,7 +3097,12 @@
 /* ---------- Stage scene window ---------- */
 
 .stagecraft.stage-scene-config {
+  /* Foundry clips .window-content (overflow: hidden); the part itself scrolls. */
   .stage-scene-config-body {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: var(--spacer-8);
@@ -2673,6 +3156,15 @@
   max-inline-size: 24rem;
   text-align: start;
 
+  /* The save state of the GM data: its heading in the colour of the info button. */
+  section[data-state="pending"] h4 {
+    color: var(--color-level-warning);
+  }
+
+  section[data-state="error"] h4 {
+    color: var(--color-level-error);
+  }
+
   section + section {
     margin-block-start: var(--spacer-8);
   }
@@ -2692,5 +3184,1064 @@
 
   li + li {
     margin-block-start: var(--spacer-2);
+  }
+}
+
+/* ---------- Foundry's settings window (scripts/settings-layout.mjs) ---------- */
+
+/* Stagecraft's entries are grouped in fieldsets (Foundry's own fieldset style). Foundry's search hides the entries,
+   not the sections; a section without a visible entry disappears along with its legend. */
+#settings-config .stagecraft-settings-group:not(:has(> .form-group:not([hidden]))) {
+  display: none;
+}
+
+/* The stage scene beside the button of the menu "Stage scene": the name takes the room, the button keeps its width
+   (Foundry gives menu buttons the whole row). */
+#settings-config .stagecraft-settings-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#settings-config .stagecraft-settings-value.not-set {
+  color: var(--color-text-subtle);
+  font-style: italic;
+}
+#settings-config .stagecraft-settings-value + button {
+  flex: 0 0 auto;
+}
+
+/* ---------- Session strip ---------- */
+
+/* Widths of the fades at the ends of a row; registered so they ease in and out instead of jumping. */
+@property --session-strip-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --session-strip-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* A bar above the macro bar, in Foundry's middle column (which scales with the interface): the session, its stages,
+   and its dialogs or cards as tabs. It sits on the canvas like the players list and takes its colours. Each row
+   scrolls sideways; its padding keeps the rings and the focus ring inside the scroll box, which would clip them. */
+.stagecraft.session-strip {
+  --session-strip-gap: var(--spacer-8);
+  --session-strip-media-block-size: 3.5rem;
+  /* A dialog's cards inside its frame (padding and 1px border on both sides), as high as a stage image in all. */
+  --session-strip-dialog-thumb-block-size: calc(var(--session-strip-media-block-size) - 2 * var(--spacer-2) - 2px);
+  --session-strip-stage-inline-size: calc(var(--session-strip-media-block-size) * 16 / 9);
+  --session-strip-card-inline-size: calc(var(--session-strip-media-block-size) * 2 / 3);
+  --session-strip-radius: var(--spacer-4);
+  --session-strip-ring-width: var(--spacer-2);
+  --session-strip-current-color: var(--color-level-success);
+  --session-strip-cast-color: color-mix(in srgb, var(--session-strip-current-color) 40%, transparent);
+  --session-strip-draft-color: var(--color-level-info);
+  --session-strip-placeholder: var(--color-cool-5-50);
+  --session-strip-busy-opacity: 0.6;
+  --session-strip-tool-size: 1.625rem;
+  --session-strip-page-size: 1.25rem;
+  --session-strip-page-background: var(--color-cool-5-90);
+  --session-strip-page-hover-background: var(--color-cool-4);
+  --session-strip-page-border: var(--color-cool-3);
+  --session-strip-page-disabled-color: var(--color-text-subtle);
+  /* More transparent at rest; under the pointer as before. */
+  --session-strip-background: var(--color-cool-5-50);
+  --session-strip-hover-background: var(--color-cool-5-75);
+  --session-strip-border: var(--color-cool-4);
+
+  /* Session | stages | tabs above their panel. The stages take at most half; their heading and the tabs share the
+     first row, so both rows of images line up. */
+  flex: none;
+  display: grid;
+  grid-template-columns: auto fit-content(50%) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--spacer-2) var(--spacer-12);
+  /* Set by the strip: it ends before the sidebar and the floating chat input. Its left edge stays put. */
+  align-self: flex-start;
+  inline-size: 100%;
+  max-inline-size: var(--session-strip-max-inline-size, 100%);
+  margin-block-end: var(--spacer-8);
+  padding: var(--spacer-4) var(--spacer-8);
+  border: 1px solid var(--session-strip-border);
+  border-radius: var(--spacer-8);
+  background: var(--session-strip-background);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-12);
+  pointer-events: all;
+
+  &:hover {
+    background: var(--session-strip-hover-background);
+  }
+
+  body.theme-light & {
+    --session-strip-background: rgb(255 255 255 / 60%);
+    --session-strip-hover-background: var(--session-strip-background);
+    --session-strip-border: rgb(255 255 255 / 80%);
+  }
+
+  .session-strip-session {
+    grid-row: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--spacer-4);
+    max-inline-size: 9rem;
+
+    select {
+      inline-size: 100%;
+    }
+  }
+
+  /* "Session" (or the hint without sessions) with the record button of the session log right of it. */
+  .session-strip-session-head {
+    display: flex;
+    align-items: center;
+    gap: var(--spacer-4);
+  }
+
+  .session-strip-record {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    font-size: var(--font-size-10);
+
+    &:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: var(--session-strip-ring-width) solid var(--stagecraft-accent);
+    }
+  }
+
+  /* Stage browser, card browser and "End Dialog": small icon buttons, a browser's filled while it is open. */
+  .session-strip-tools {
+    display: flex;
+    gap: var(--spacer-4);
+
+    button {
+      flex: none;
+      inline-size: var(--session-strip-tool-size);
+      block-size: var(--session-strip-tool-size);
+      min-block-size: 0;
+      margin: 0;
+      padding: 0;
+      font-size: var(--font-size-12);
+
+      &[aria-pressed="true"] {
+        background: var(--stagecraft-accent);
+        border-color: var(--stagecraft-accent);
+        color: var(--color-cool-5);
+      }
+
+      /* Only the keyboard focus shows, as on Foundry's macro bar; a click marks nothing. */
+      &:focus {
+        outline: none;
+        box-shadow: none;
+      }
+
+      &:focus-visible {
+        outline: var(--session-strip-ring-width) solid var(--stagecraft-accent);
+        outline-offset: var(--spacer-2);
+      }
+    }
+  }
+
+  .session-strip-heading {
+    margin: 0;
+    padding: 0;
+    border: none;
+    color: var(--color-text-subtle);
+    font-family: inherit;
+    font-size: var(--font-size-11);
+    font-weight: normal;
+    line-height: inherit;
+  }
+
+  .session-strip-none {
+    margin: 0;
+    align-self: center;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-12);
+  }
+
+  .session-strip-stages {
+    grid-row: 1 / -1;
+    display: grid;
+    grid-template-rows: subgrid;
+    min-inline-size: 0;
+  }
+
+  .session-strip-tabs {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .session-strip-panel {
+    grid-column: 3;
+    grid-row: 2;
+    display: flex;
+    min-inline-size: 0;
+  }
+
+  :is(.session-strip-stages, .session-strip-tabs, .session-strip-panel)[hidden] {
+    display: none;
+  }
+
+  /* ----- Tabs: a text line, the selected one underlined (not by colour alone). ----- */
+
+  .session-strip-tabs {
+    display: flex;
+    gap: var(--spacer-8);
+
+    [role="tab"] {
+      position: relative;
+      flex: none;
+      inline-size: auto;
+      block-size: auto;
+      min-block-size: 0;
+      margin: 0;
+      padding: 0 0 var(--spacer-2);
+      border: none;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+      color: var(--color-text-subtle);
+      font-size: var(--font-size-11);
+      line-height: inherit;
+
+      &:hover {
+        color: var(--color-text-primary);
+      }
+
+      /* Only the keyboard focus shows, as on Foundry's macro bar; a click marks nothing. */
+      &:focus {
+        outline: none;
+        box-shadow: none;
+      }
+
+      &[aria-selected="true"] {
+        color: var(--color-text-primary);
+
+        &::after {
+          content: "";
+          position: absolute;
+          inset: auto 0 0;
+          border-block-end: var(--session-strip-ring-width) solid var(--stagecraft-accent);
+        }
+      }
+
+      &:focus-visible {
+        outline: var(--session-strip-ring-width) solid var(--stagecraft-accent);
+        outline-offset: var(--spacer-2);
+      }
+    }
+  }
+
+  /* ----- Rows of stages, cards and dialogs ----- */
+
+  /* The rows do not scroll by gesture or wheel (a sideways swipe could make the browser go back), only with the pair
+     of page buttons and by the keyboard focus. At rest a row only fades out at the side where more items are; the
+     pair shows at its top end corner while the pointer is over the row or the keyboard focus is in it, above the item
+     cut off there anyway. A button is dimmed at the row's start or end (aria-disabled, so a focused button keeps its
+     focus); without anything to page, the pair is hidden. */
+  .session-strip-pager {
+    position: relative;
+    display: flex;
+    min-inline-size: 0;
+  }
+
+  .session-strip-page {
+    position: absolute;
+    inset-block-start: var(--spacer-2);
+    z-index: 1;
+    inline-size: var(--session-strip-page-size);
+    block-size: var(--session-strip-page-size);
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--session-strip-page-border);
+    background: var(--session-strip-page-background);
+    box-shadow: none;
+    color: var(--color-text-primary);
+    font-size: var(--font-size-10);
+    opacity: 0;
+
+    &[data-direction="-1"] {
+      inset-inline-end: calc(var(--session-strip-page-size) + var(--spacer-4));
+      border-radius: var(--session-strip-radius) 0 0 var(--session-strip-radius);
+    }
+
+    &[data-direction="1"] {
+      inset-inline-end: var(--spacer-4);
+      border-inline-start: none;
+      border-radius: 0 var(--session-strip-radius) var(--session-strip-radius) 0;
+    }
+
+    &:hover {
+      background: var(--session-strip-page-hover-background);
+    }
+
+    &[hidden] {
+      display: none;
+    }
+
+    &[aria-disabled="true"] {
+      background: var(--session-strip-page-background);
+      color: var(--session-strip-page-disabled-color);
+      cursor: default;
+    }
+
+    /* Only the keyboard focus shows, as on Foundry's macro bar; a click marks nothing. */
+    &:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    &:focus-visible {
+      outline: var(--session-strip-ring-width) solid var(--stagecraft-accent);
+      outline-offset: calc(-1 * var(--session-strip-ring-width));
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: opacity 150ms;
+    }
+  }
+
+  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. */
+  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page {
+    opacity: 1;
+  }
+
+  /* The fade: a mask band at each end where more items are (classes from SessionStrip#markPager). The keyboard focus
+     brings an item into view clear of the band (scroll padding). */
+  .session-strip-row {
+    --session-strip-fade-size: 1.75rem;
+
+    display: flex;
+    flex: 0 1 auto;
+    gap: var(--session-strip-gap);
+    min-inline-size: 0;
+    margin: 0;
+    padding: calc(2 * var(--session-strip-ring-width));
+    list-style: none;
+    overflow: hidden;
+    scroll-padding-inline: var(--session-strip-fade-size);
+    mask: linear-gradient(to right, transparent 0, black var(--session-strip-fade-start),
+      black calc(100% - var(--session-strip-fade-end)), transparent 100%);
+
+    &.more-start {
+      --session-strip-fade-start: var(--session-strip-fade-size);
+    }
+
+    &.more-end {
+      --session-strip-fade-end: var(--session-strip-fade-size);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: --session-strip-fade-start 200ms, --session-strip-fade-end 200ms;
+    }
+  }
+
+  .session-strip-item {
+    flex: none;
+    margin: 0;
+
+    > button {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--spacer-2);
+      inline-size: auto;
+      block-size: auto;
+      min-block-size: 0;
+      margin: 0;
+      padding: 0;
+      border: none;
+      border-radius: var(--session-strip-radius);
+      background: none;
+      box-shadow: none;
+      color: inherit;
+      font-size: var(--font-size-11);
+      line-height: var(--font-size-14);
+
+      &:hover .session-strip-media {
+        filter: brightness(1.15);
+      }
+
+      /* Only the keyboard focus shows, as on Foundry's macro bar; a click marks nothing. */
+      &:focus {
+        outline: none;
+        box-shadow: none;
+      }
+
+      &:focus-visible {
+        outline: var(--session-strip-ring-width) solid var(--stagecraft-accent);
+        outline-offset: var(--session-strip-ring-width);
+      }
+
+      &[aria-busy="true"] {
+        opacity: var(--session-strip-busy-opacity);
+      }
+    }
+  }
+
+  .session-strip-media {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    block-size: var(--session-strip-media-block-size);
+    inline-size: var(--session-strip-stage-inline-size);
+    border-radius: var(--session-strip-radius);
+    background: var(--session-strip-placeholder);
+    color: var(--color-text-subtle);
+    overflow: hidden;
+
+    img {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+      border: none;
+      object-fit: cover;
+    }
+
+    /* The ring of the draft, inside the image; the ring of the players outside it (outline), so both can show. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+  }
+
+  /* No names below the images (they are in the tooltip and the label), so the narrow cards stand closer. */
+  .session-strip-item.card .session-strip-media {
+    inline-size: var(--session-strip-card-inline-size);
+  }
+
+  .session-strip-row.cards {
+    gap: var(--spacer-4);
+  }
+
+  /* The cards of a dialog as one group with a quiet frame, so two dialogs side by side do not run into each other. */
+  .session-strip-thumbs {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--spacer-2);
+    padding: var(--spacer-2);
+    border: 1px solid var(--session-strip-border);
+    border-radius: var(--session-strip-radius);
+
+    /* Frame and padding included, the group is as high as a stage image, so both tabs keep the strip's height. */
+    .session-strip-media {
+      block-size: var(--session-strip-dialog-thumb-block-size);
+      inline-size: calc(var(--session-strip-dialog-thumb-block-size) * 2 / 3);
+    }
+
+    /* Hidden in the cast of the dialog. */
+    .covered img {
+      opacity: 0.35;
+      filter: grayscale(1);
+    }
+  }
+
+  .session-strip-more {
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-10);
+  }
+
+  /* What the players see: green; a card hidden in the cast: faint; the draft (planning mode): dashed blue. */
+  .session-strip-item.current:is(.stage, .card) .session-strip-media,
+  .session-strip-item.current.dialog .session-strip-thumbs {
+    outline: var(--session-strip-ring-width) solid var(--session-strip-current-color);
+  }
+
+  .session-strip-item.cast .session-strip-media {
+    outline: var(--session-strip-ring-width) solid var(--session-strip-cast-color);
+  }
+
+  .session-strip-item.drafted:is(.stage, .card) .session-strip-media::after {
+    border: var(--session-strip-ring-width) dashed var(--session-strip-draft-color);
+  }
+
+  .session-strip-item.drafted.dialog .session-strip-thumbs::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: var(--session-strip-ring-width) dashed var(--session-strip-draft-color);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+}
+
+/* ---------- Session log ---------- */
+
+/* The record button: a dot, grey while idle, red while this browser records. In a browser's title bar it stays
+   while the window is minimised (Foundry hides every other button there but ×), so a recording is never unseen. */
+.stagecraft-record {
+  --stagecraft-record-idle: var(--color-text-subtle);
+  --stagecraft-record-on: var(--color-level-error);
+  color: var(--stagecraft-record-idle);
+
+  &[aria-pressed="true"] {
+    color: var(--stagecraft-record-on);
+  }
+}
+
+.application .window-header .header-control.stagecraft-record {
+  font-size: var(--font-size-11);
+  color: var(--stagecraft-record-idle);
+
+  &[aria-pressed="true"] {
+    color: var(--stagecraft-record-on);
+  }
+}
+
+.application.minimized .window-header .header-control.stagecraft-record:not([hidden]) {
+  display: revert;
+}
+
+/* The list of recordings: scrolls below its hint. */
+.stagecraft.session-logs .window-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacer-8);
+}
+
+.stagecraft.session-logs {
+  .session-logs-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacer-8);
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  .session-logs-hint,
+  .session-logs-none {
+    margin: 0;
+    color: var(--color-text-subtle);
+  }
+
+  .session-logs-list {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .session-logs-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--spacer-4) var(--spacer-8);
+    padding: var(--spacer-4) 0;
+    border-block-end: 1px solid var(--color-border);
+  }
+
+  .session-logs-title {
+    font-weight: bold;
+  }
+
+  .session-logs-meta {
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-12);
+  }
+
+  .session-logs-running {
+    color: var(--color-level-error);
+  }
+
+  .session-logs-actions {
+    display: flex;
+    gap: var(--spacer-4);
+
+    button {
+      flex: none;
+      inline-size: auto;
+      white-space: nowrap;
+    }
+  }
+}
+
+/* While the open session strip stands in place of the macro bar (setting, SessionStrip.markHotbar). */
+body.stagecraft-strip-replaces-hotbar #hotbar {
+  display: none;
+}
+
+/* ---------- Name tags (anonymous cards) ---------- */
+
+/* The profiles on the left, the profile with its preview on the right; the body scrolls above the footer. */
+.stagecraft.name-tags {
+  --name-tags-gap: var(--spacer-8);
+  --name-tags-preview-block-size: 26rem;
+  --name-tags-plate-outline: var(--stagecraft-accent);
+  --name-tags-handle-size: 0.75rem;
+
+  /* Foundry clips .window-content (overflow: hidden); the body scrolls, the footer stays. */
+  .name-tags-body {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: var(--name-tags-gap);
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .name-tags-footer {
+    flex: none;
+    padding-block-start: var(--name-tags-gap);
+  }
+
+  .name-tags-note {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-12);
+  }
+
+  .name-tags-warning {
+    font-weight: bold;
+  }
+
+  .name-tags-layout {
+    display: grid;
+    grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr);
+    gap: var(--spacer-16);
+    align-items: start;
+  }
+
+  .name-tags-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--name-tags-gap);
+
+    h3 {
+      margin: 0;
+      border: none;
+      font-size: var(--font-size-14);
+      font-weight: bold;
+    }
+
+    ul {
+      display: flex;
+      flex-direction: column;
+      gap: var(--spacer-4);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    li button {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--spacer-8);
+      inline-size: 100%;
+
+      &[aria-pressed="true"] {
+        outline: var(--spacer-2) solid var(--stagecraft-accent);
+        outline-offset: calc(-1 * var(--spacer-2));
+      }
+    }
+  }
+
+  .name-tags-list-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .name-tags-list-aspect {
+    flex: none;
+    color: var(--color-text-secondary);
+  }
+
+  .name-tags-list-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacer-4);
+
+    button {
+      flex: none;
+      inline-size: auto;
+    }
+  }
+
+  .name-tags-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--name-tags-gap);
+
+    .form-fields {
+      flex-wrap: nowrap;
+
+      input[type="number"] {
+        flex: none;
+        inline-size: 5rem;
+      }
+    }
+  }
+
+  .name-tags-inline {
+    flex: none;
+  }
+
+  .name-tags-rect {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--spacer-4) var(--name-tags-gap);
+
+    label {
+      display: grid;
+      grid-template-columns: 4rem minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--spacer-4);
+    }
+  }
+
+  .name-tags-preview {
+    display: flex;
+    justify-content: center;
+  }
+
+  .name-tags-card {
+    position: relative;
+
+    > img {
+      display: block;
+      max-block-size: var(--name-tags-preview-block-size);
+      max-inline-size: 100%;
+    }
+  }
+
+  /* The name tag over the sample card; dragged to move, its corner to resize. */
+  .name-tags-plate {
+    position: absolute;
+    outline: 1px dashed var(--name-tags-plate-outline);
+    cursor: move;
+    touch-action: none;
+
+    img {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+  }
+
+  .name-tags-handle {
+    position: absolute;
+    inset-block-end: calc(var(--name-tags-handle-size) / -2);
+    inset-inline-end: calc(var(--name-tags-handle-size) / -2);
+    inline-size: var(--name-tags-handle-size);
+    block-size: var(--name-tags-handle-size);
+    border: 1px solid var(--color-dark-1);
+    background: var(--name-tags-plate-outline);
+    cursor: nwse-resize;
+  }
+
+  .name-tags-find {
+    display: flex;
+    align-items: center;
+    gap: var(--name-tags-gap);
+
+    button {
+      flex: none;
+      inline-size: auto;
+    }
+  }
+}
+
+/* ---------- Quick search ---------- */
+
+/* A modal dialog a little above the middle of the screen: the field, the results by kind, the keys. Only the results
+   scroll when the screen is too low; the backdrop dims the scene. The rings are the browsers'. */
+.stagecraft.quick-search {
+  --quick-search-gap: var(--spacer-8);
+  --quick-search-padding-inline: var(--spacer-12);
+  --quick-search-media-block-size: 2.25rem;
+  --quick-search-stage-inline-size: calc(var(--quick-search-media-block-size) * 16 / 9);
+  --quick-search-card-inline-size: calc(var(--quick-search-media-block-size) * 2 / 3);
+  --quick-search-dialog-thumb-block-size: 1.75rem;
+  --quick-search-lead-inline-size: 5rem;
+  --quick-search-radius: var(--spacer-4);
+  --quick-search-ring-width: var(--spacer-2);
+  --quick-search-current-color: var(--color-level-success);
+  --quick-search-cast-color: color-mix(in srgb, var(--quick-search-current-color) 40%, transparent);
+  --quick-search-draft-color: var(--color-level-info);
+  --quick-search-active-background: color-mix(in srgb, var(--color-warm-1) 18%, transparent);
+  --quick-search-active-mark: var(--color-warm-1);
+  --quick-search-placeholder: var(--color-cool-5-50);
+  --quick-search-background: rgb(11 10 19 / 96%);
+  --quick-search-border: var(--color-cool-4);
+  --quick-search-margin-block-start: 12vh;
+
+  inline-size: min(36rem, 100% - 2rem);
+  max-inline-size: none;
+  max-block-size: calc(100% - var(--quick-search-margin-block-start) - var(--spacer-16));
+  margin: var(--quick-search-margin-block-start) auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--quick-search-border);
+  border-radius: var(--spacer-8);
+  background: var(--quick-search-background);
+  color: var(--color-text-primary);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 70%);
+  font-size: var(--font-size-14);
+
+  body.theme-light & {
+    --quick-search-background: rgb(255 255 255 / 96%);
+    --quick-search-border: var(--color-light-5);
+    --quick-search-placeholder: var(--color-light-4);
+  }
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Scrolling in the dialog or over the backdrop must not reach the page behind it. */
+  &:modal {
+    overscroll-behavior: contain;
+  }
+
+  &::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgb(0 0 0 / 35%);
+  }
+
+  .quick-search-field {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--quick-search-gap);
+    padding: var(--spacer-8) var(--quick-search-padding-inline);
+    border-block-end: 1px solid var(--quick-search-border);
+
+    /* The field is the dialog's one control: no frame of its own, the caret shows the focus. */
+    input {
+      flex: 1;
+      min-inline-size: 0;
+      block-size: auto;
+      padding: 0;
+      border: none;
+      background: none;
+      color: inherit;
+      font-size: var(--font-size-18);
+
+      &:focus {
+        outline: none;
+        box-shadow: none;
+      }
+    }
+  }
+
+  /* Closing for the pointer; small and quiet, the keyboard has Esc. */
+  .quick-search-close {
+    flex: none;
+    inline-size: var(--font-size-24);
+    block-size: var(--font-size-24);
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-14);
+
+    &:hover {
+      color: var(--color-text-primary);
+    }
+  }
+
+  .quick-search-status,
+  .quick-search-heading,
+  .quick-search-footer {
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-11);
+  }
+
+  .quick-search-body {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .quick-search-results {
+    padding-block-end: var(--spacer-4);
+  }
+
+  .quick-search-heading {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--quick-search-gap);
+    padding: var(--spacer-8) var(--quick-search-padding-inline) var(--spacer-2);
+  }
+
+  .quick-search-option {
+    display: grid;
+    grid-template-columns: var(--quick-search-lead-inline-size) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--quick-search-gap);
+    padding: var(--spacer-4) var(--quick-search-padding-inline);
+    cursor: pointer;
+
+    &.active {
+      background: var(--quick-search-active-background);
+      box-shadow: inset var(--quick-search-ring-width) 0 0 var(--quick-search-active-mark);
+
+      .quick-search-action {
+        visibility: visible;
+      }
+    }
+  }
+
+  .quick-search-media {
+    position: relative;
+    display: grid;
+    place-items: center;
+    justify-self: center;
+    block-size: var(--quick-search-media-block-size);
+    inline-size: var(--quick-search-stage-inline-size);
+    border-radius: var(--quick-search-radius);
+    background: var(--quick-search-placeholder);
+    color: var(--color-text-subtle);
+    overflow: hidden;
+
+    img {
+      display: block;
+      inline-size: 100%;
+      block-size: 100%;
+      border: none;
+      object-fit: cover;
+    }
+
+    /* The ring of the draft, inside the image; the ring of the players outside it (outline), so both can show. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+  }
+
+  .quick-search-option.cards .quick-search-media {
+    inline-size: var(--quick-search-card-inline-size);
+  }
+
+  /* The cards of a dialog side by side, the rest counted. */
+  .quick-search-thumbs {
+    position: relative;
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: var(--spacer-2);
+    border-radius: var(--quick-search-radius);
+
+    .quick-search-media {
+      block-size: var(--quick-search-dialog-thumb-block-size);
+      inline-size: calc(var(--quick-search-dialog-thumb-block-size) * 2 / 3);
+    }
+
+    /* Hidden in the cast of the dialog. */
+    .covered img {
+      opacity: 0.35;
+      filter: grayscale(1);
+    }
+  }
+
+  .quick-search-thumbs-more {
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-10);
+  }
+
+  .quick-search-text {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .quick-search-label,
+  .quick-search-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .quick-search-sub {
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-12);
+  }
+
+  /* What Enter does, on the chosen result only. */
+  .quick-search-action {
+    visibility: hidden;
+    color: var(--color-text-subtle);
+    font-size: var(--font-size-12);
+  }
+
+  .quick-search-none {
+    margin: 0;
+    padding: var(--spacer-8) var(--quick-search-padding-inline);
+    color: var(--color-text-subtle);
+  }
+
+  .quick-search-footer {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacer-4) var(--spacer-16);
+    padding: var(--spacer-8) var(--quick-search-padding-inline);
+    border-block-start: 1px solid var(--quick-search-border);
+
+    kbd {
+      margin-inline-end: var(--spacer-2);
+    }
+  }
+
+  /* What the players see: green; a card hidden in the cast: faint; the draft (planning mode): dashed blue. */
+  .quick-search-option.current:is(.stages, .cards) .quick-search-media,
+  .quick-search-option.current.dialogs .quick-search-thumbs {
+    outline: var(--quick-search-ring-width) solid var(--quick-search-current-color);
+  }
+
+  .quick-search-option.cast .quick-search-media {
+    outline: var(--quick-search-ring-width) solid var(--quick-search-cast-color);
+  }
+
+  .quick-search-option.drafted:is(.stages, .cards) .quick-search-media::after {
+    border: var(--quick-search-ring-width) dashed var(--quick-search-draft-color);
+  }
+
+  .quick-search-option.drafted.dialogs .quick-search-thumbs::after {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--quick-search-ring-width));
+    border: var(--quick-search-ring-width) dashed var(--quick-search-draft-color);
+    border-radius: inherit;
+    pointer-events: none;
   }
 }

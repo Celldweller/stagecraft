@@ -160,6 +160,26 @@ export class DialogProperties extends HandlebarsApplicationMixin(ApplicationV2) 
     });
   }
 
+  /**
+   * Name, cards and stage (part "main") and the tags (part "tags") share one box that scrolls when the window is too
+   * low for them; the footer with "Save" stays in view. Foundry replaces a part where it finds it, so the box keeps
+   * them across re-renders.
+   * @inheritDoc
+   */
+  _replaceHTML(result, content, options) {
+    super._replaceHTML(result, content, options);
+    let body = content.querySelector(":scope > .dialog-properties-body");
+    if ( !body ) {
+      body = document.createElement("div");
+      body.className = "dialog-properties-body";
+      content.prepend(body);
+    }
+    for ( const id of ["main", "tags"] ) {
+      const part = content.querySelector(`:scope > [data-application-part="${id}"]`);
+      if ( part ) body.append(part);
+    }
+  }
+
   /** @inheritDoc */
   async _onRender(context, options) {
     await super._onRender(context, options);

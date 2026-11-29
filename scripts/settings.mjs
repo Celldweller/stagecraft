@@ -9,10 +9,13 @@ import { DEFAULT_SCOPES } from "./lib/filter.mjs";
 import { FIT_MODES } from "./lib/view-lock.mjs";
 import { DEFAULT_STAGE_TRANSITION, STAGE_TRANSITIONS } from "./lib/stage-transitions.mjs";
 import { DEFAULT_TAG_ORDER } from "./lib/tags.mjs";
+import { DEFAULT_SORT } from "./lib/sort.mjs";
+import { GM_DATA_SOURCES } from "./lib/gm-data.mjs";
 import {
   CARDS_ON_STAGE_SWITCH, CARD_POSITIONS, CARD_SIZE, CARD_TRANSITIONS, DEFAULT_CARDS_ON_STAGE_SWITCH,
   DEFAULT_CARD_POSITION, DEFAULT_CARD_TRANSITION
 } from "./lib/cards.mjs";
+import { DEFAULT_NAME_TAG_REVEAL, NAME_TAG_REVEALS } from "./lib/name-tags.mjs";
 
 /** Setting keys. */
 export const SETTINGS = Object.freeze({
@@ -36,6 +39,9 @@ export const SETTINGS = Object.freeze({
   cardPosition: "cardPosition",
   cardPositions: "cardPositions",
   cardsOnStageSwitch: "cardsOnStageSwitch",
+  anonymousCards: "anonymousCards",
+  nameTagReveal: "nameTagReveal",
+  nameTags: "nameTags",
   collapseSidebarOnStage: "collapseSidebarOnStage",
   collapseSidebarOnCards: "collapseSidebarOnCards",
   lightPresets: "lightPresets",
@@ -43,11 +49,25 @@ export const SETTINGS = Object.freeze({
   thumbSource: "thumbSource",
   thumbRoot: "thumbRoot",
   thumbGeneration: "thumbGeneration",
+  gmDataSource: "gmDataSource",
+  gmDataRoot: "gmDataRoot",
   tags: "tags",
   tagOrder: "tagOrder",
   pinnedFilters: "pinnedFilters",
   dismissedSuggestions: "dismissedSuggestions",
-  searchScopes: "searchScopes"
+  searchScopes: "searchScopes",
+  stageBrowserSort: "stageBrowserSort",
+  cardBrowserSort: "cardBrowserSort",
+  stageBrowserWindow: "stageBrowserWindow",
+  cardBrowserWindow: "cardBrowserWindow",
+  sessionStripOpen: "sessionStripOpen",
+  sessionStripSession: "sessionStripSession",
+  sessionStripNewest: "sessionStripNewest",
+  sessionStripReplacesHotbar: "sessionStripReplacesHotbar",
+  sessionLog: "sessionLog",
+  sessionRecording: "sessionRecording",
+  recentStages: "recentStages",
+  recentCards: "recentCards"
 });
 
 /** File sources offered for the stage folder. "forgevtt" is The Forge's Asset Library. */
@@ -79,11 +99,17 @@ const THUMB_SOURCES = ["auto", "data", "forgevtt", "s3"];
  * @param {() => void} callbacks.onCollapseSidebarChange  Called when a "collapse the sidebar" checkbox changes.
  * @param {() => void} callbacks.onDialogsChange      Called when the saved dialogs change.
  * @param {() => void} callbacks.onCardHistoryChange  Called when the GM's history "Recently shown" changes.
+ * @param {() => void} callbacks.onStageTransitionChange  Called when the stage transition changes.
+ * @param {() => void} callbacks.onGMDataLocationChange  Called when the storage of the GM data changes.
+ * @param {() => void} callbacks.onSessionStripLayoutChange  Called when "the session strip replaces the macro bar"
+ *   changes.
+ * @param {() => void} callbacks.onSessionLogChange  Called when the world setting "Session log" changes.
  */
 export function registerSettings({onStageConfigChange, onVariantPatternChange, onThumbConfigChange, onTagsChange, onPinnedChange,
   onDismissedChange, onStageSceneChange, onStageNamesChange, onStageFitChange, onStageColorsChange,
   onCardConfigChange, onShownCardsChange, onCardLayoutChange, onLightPresetsChange, onCardDraftChange,
-  onCollapseSidebarChange, onDialogsChange, onCardHistoryChange}) {
+  onCollapseSidebarChange, onDialogsChange, onCardHistoryChange, onStageTransitionChange, onGMDataLocationChange,
+  onSessionStripLayoutChange, onSessionLogChange, onNameTagsChange}) {
   const {fields} = foundry.data;
 
   game.settings.register(MODULE_ID, SETTINGS.stageSource, {
@@ -178,7 +204,8 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     type: String,
     choices: () => Object.fromEntries(STAGE_TRANSITIONS.map(t => [t,
       game.i18n.localize(`STAGECRAFT.Settings.StageTransition.${t}`)])),
-    default: DEFAULT_STAGE_TRANSITION
+    default: DEFAULT_STAGE_TRANSITION,
+    onChange: onStageTransitionChange
   });
 
   // Cards shown to the players: {cards: [{key, path}], speaking}. World scope, so every client (also a player who
@@ -271,6 +298,38 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     default: DEFAULT_CARDS_ON_STAGE_SWITCH
   });
 
+  // Anonymous cards (lib/name-tags.mjs): whether a card with an unknown name gets a name tag, how a name is revealed,
+  // and the name tags (menu "Name tags"). World scope, so every player's client lays them over the cards.
+  game.settings.register(MODULE_ID, SETTINGS.anonymousCards, {
+    name: "STAGECRAFT.Settings.AnonymousCards.Name",
+    hint: "STAGECRAFT.Settings.AnonymousCards.Hint",
+    scope: "world",
+    config: true,
+    restricted: true,
+    type: Boolean,
+    default: false,
+    onChange: onNameTagsChange
+  });
+  game.settings.register(MODULE_ID, SETTINGS.nameTagReveal, {
+    name: "STAGECRAFT.Settings.NameTagReveal.Name",
+    hint: "STAGECRAFT.Settings.NameTagReveal.Hint",
+    scope: "world",
+    config: true,
+    restricted: true,
+    type: String,
+    choices: () => Object.fromEntries(NAME_TAG_REVEALS.map(r => [r,
+      game.i18n.localize(`STAGECRAFT.Settings.NameTagReveal.${r}`)])),
+    default: DEFAULT_NAME_TAG_REVEAL
+  });
+  game.settings.register(MODULE_ID, SETTINGS.nameTags, {
+    scope: "world",
+    config: false,
+    restricted: true,
+    type: Array,
+    default: [],
+    onChange: onNameTagsChange
+  });
+
   // Location key → card position, set per stage in its settings dialog. Validated on read (see lib/cards.mjs).
   game.settings.register(MODULE_ID, SETTINGS.cardPositions, {
     scope: "world",
@@ -340,6 +399,30 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     onChange: onThumbConfigChange
   });
 
+  // Where the GM data files lie (gm-data.mjs): like the thumbnail cache, a source and a folder, with a subfolder
+  // per world.
+  game.settings.register(MODULE_ID, SETTINGS.gmDataSource, {
+    name: "STAGECRAFT.Settings.GMDataSource.Name",
+    hint: "STAGECRAFT.Settings.GMDataSource.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    choices: () => Object.fromEntries(GM_DATA_SOURCES.map(s => [s, game.i18n.localize(`STAGECRAFT.Settings.ThumbSource.${s}`)])),
+    default: "auto",
+    onChange: onGMDataLocationChange
+  });
+
+  game.settings.register(MODULE_ID, SETTINGS.gmDataRoot, {
+    name: "STAGECRAFT.Settings.GMDataRoot.Name",
+    hint: "STAGECRAFT.Settings.GMDataRoot.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    filePicker: "folder",
+    default: "",
+    onChange: onGMDataLocationChange
+  });
+
   // Subfolder number of the thumbnail cache; "regenerate all" moves to the next one (files cannot be deleted).
   game.settings.register(MODULE_ID, SETTINGS.thumbGeneration, {
     scope: "world",
@@ -394,6 +477,86 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     type: Object,
     default: {...DEFAULT_SCOPES}
   });
+
+  // Sort order of each browser (lib/sort.mjs); per GM browser, like the search scopes.
+  for ( const key of [SETTINGS.stageBrowserSort, SETTINGS.cardBrowserSort] ) {
+    game.settings.register(MODULE_ID, key, {
+      scope: "client",
+      config: false,
+      type: Object,
+      default: {...DEFAULT_SORT}
+    });
+  }
+
+  // Place and size of each browser window for the next opening (lib/window-position.mjs); per GM browser, because
+  // it depends on the screen. Null: Foundry's default, centered.
+  for ( const key of [SETTINGS.stageBrowserWindow, SETTINGS.cardBrowserWindow] ) {
+    game.settings.register(MODULE_ID, key, {
+      scope: "client",
+      config: false,
+      type: Object,
+      default: null
+    });
+  }
+
+  // The session strip (apps/session-strip.mjs): whether it is open, the session the GM chose (the value of a tag
+  // "Session:…"; empty: the newest) and the newest session at that time (a newer one takes over, lib/session.mjs).
+  // Per GM browser, like the windows.
+  game.settings.register(MODULE_ID, SETTINGS.sessionStripOpen, {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false
+  });
+  for ( const key of [SETTINGS.sessionStripSession, SETTINGS.sessionStripNewest] ) {
+    game.settings.register(MODULE_ID, key, {
+      scope: "client",
+      config: false,
+      type: String,
+      default: ""
+    });
+  }
+  // While the session strip is open, the macro bar is hidden and the strip takes its place. Per GM browser, like
+  // whether the strip is open; the players have no strip.
+  game.settings.register(MODULE_ID, SETTINGS.sessionStripReplacesHotbar, {
+    name: "STAGECRAFT.Settings.SessionStripReplacesHotbar.Name",
+    hint: "STAGECRAFT.Settings.SessionStripReplacesHotbar.Hint",
+    scope: "client",
+    config: true,
+    restricted: true,
+    type: Boolean,
+    default: false,
+    onChange: onSessionStripLayoutChange
+  });
+  // The session log (session-log.mjs): whether the GMs can record, and the recording of this browser (which one,
+  // running or not, the last sign of life, when it stopped; lib/session-log.mjs).
+  game.settings.register(MODULE_ID, SETTINGS.sessionLog, {
+    name: "STAGECRAFT.Settings.SessionLog.Name",
+    hint: "STAGECRAFT.Settings.SessionLog.Hint",
+    scope: "world",
+    config: true,
+    restricted: true,
+    type: Boolean,
+    default: false,
+    onChange: onSessionLogChange
+  });
+  game.settings.register(MODULE_ID, SETTINGS.sessionRecording, {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: null
+  });
+
+  // Lists "recently shown" for the sort of the same name (recent.mjs): location and card keys with the time they
+  // were last shown, newest first. Written by the active GM only.
+  for ( const key of [SETTINGS.recentStages, SETTINGS.recentCards] ) {
+    game.settings.register(MODULE_ID, key, {
+      scope: "world",
+      config: false,
+      type: Array,
+      default: []
+    });
+  }
 
   // Cached lists of stage and card paths, stored in this browser only. Validated on load (see lib/index-cache.mjs).
   for ( const key of [SETTINGS.stageIndexCache, SETTINGS.cardIndexCache] ) {

@@ -3,18 +3,25 @@
  *
  * - Scope: all variants of the selected locations, each with all its file formats; variants can be unchecked.
  *   Cards have no variants, so the variant choice does not show for them.
- * - The window collects differences (add / remove) and writes only those on "Save" (see lib/tag-edit.mjs),
+ * - The window collects differences (add / remove / rename) and writes only those on "Save" (see lib/tag-edit.mjs),
  *   so tags the GM did not touch stay as they are, also when they changed elsewhere in the meantime.
+ * - Rename: the pencil turns the tag's name into a field (Enter or the check mark takes it, Escape cancels). It
+ *   applies to the selection; if files outside it or saved dialogs carry the tag too, a dialog asks whether to rename
+ *   it only in the selection or everywhere. "Everywhere" (or a tag nothing else carries) also renames it in the saved
+ *   dialogs and pinned filters.
  * - Tags reach the DOM through escaped Handlebars output `{{ }}` only.
  */
 import { MODULE_ID } from "../constants.mjs";
 import { indexOf } from "../media-index.mjs";
 import { getKnownTags, getTagMap, getTagOrder, updateTags, TAGS_HOOK } from "../tag-store.mjs";
-import { applyTagEdit, summarizeTags } from "../lib/tag-edit.mjs";
+import { getDialogs, renameDialogTags } from "../dialogs.mjs";
+import { getSetting, setSetting } from "../settings.mjs";
+import { applyTagEdit, renameChips, summarizeTags, tagUsesOutside } from "../lib/tag-edit.mjs";
+import { normalizeChips } from "../lib/filter.mjs";
 import { normalizeTag, splitTag, tagKind } from "../lib/tags.mjs";
 import { SuggestionList } from "./suggestion-list.mjs";
 
-const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 const keyOf = text => text.toLocaleLowerCase("en");
 
@@ -50,13 +57,19 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       addTag: TagEditor.#onAddTag,
       toggleRemove: TagEditor.#onToggleRemove,
-      applyToAll: TagEditor.#onApplyToAll
+      applyToAll: TagEditor.#onApplyToAll,
+      renameTag: TagEditor.#onRenameTag,
+      renameConfirm: TagEditor.#onRenameConfirm,
+      renameCancel: TagEditor.#onRenameCancel,
+      undoRename: TagEditor.#onUndoRename
     }
   };
 
   /** @override */
   static PARTS = {
-    body: {template: `modules/${MODULE_ID}/templates/tag-editor.hbs`},
+    // The body scrolls when it is taller than the window (many locations or tags); its scroll position survives the
+    // re-render after each added or removed tag. The footer with "Save" stays in view.
+    body: {template: `modules/${MODULE_ID}/templates/tag-editor.hbs`, scrollable: [""]},
     footer: {template: "templates/generic/form-footer.hbs"}
   };
 
@@ -86,8 +99,20 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Keys of tags to remove. */
   #removed = new Set();
 
+  /** @type {Map<string, import("../lib/tag-edit.mjs").TagRename & {asked: boolean}>}  Renames by old key. */
+  #renamed = new Map();
+
+  /** @type {{key: string, value: string}|null}  The tag whose name is being edited, with the text typed so far. */
+  #editing = null;
+
+  /** Whether a rename is being taken (the scope dialog may be open). */
+  #committing = false;
+
   /** Focus the tag input after the next render (after adding a tag). */
   #focusInput = false;
+
+  /** @type {{key: string, action: string}|null}  Button or field of a tag row to focus after the next render. */
+  #focusRow = null;
 
   /** @type {number|null} */
   #hookId = null;
@@ -141,16 +166,28 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
     const summary = summarizeTags(targets, getTagMap(), getTagOrder());
     const total = targets.filter(t => t.files.length).length;
     const shown = new Set(summary.map(s => keyOf(s.tag)));
+    const known = getKnownTags();
     const tags = [
       ...summary.map(s => {
         const key = keyOf(s.tag);
+        const removed = this.#removed.has(key);
+        const added = this.#added.has(key);
+        const rename = this.#renamed.get(key) ?? null;
+        const editing = this.#editing?.key === key;
         return {
-          ...this.#tagDisplay(s.tag),
+          ...this.#tagDisplay(rename?.to ?? s.tag),
+          tag: s.tag,
+          key,
           count: s.count,
           total,
-          partial: s.partial && !this.#added.has(key),
-          removed: this.#removed.has(key),
-          added: this.#added.has(key)
+          partial: s.partial && !added,
+          removed,
+          added,
+          canRename: !removed && !added,
+          editing,
+          editValue: editing ? this.#editing.value : "",
+          renameTo: rename?.to ?? null,
+          renameNote: rename ? this.#renameNote(rename, known) : ""
         };
       }),
       ...[...this.#added].filter(([key]) => !shown.has(key)).map(([, tag]) => ({
@@ -172,6 +209,20 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @param {string} tag */
   #tagDisplay(tag) {
     return {tag, kind: tagKind(tag)};
+  }
+
+  /**
+   * What happens to a renamed tag: renamed or merged with a tag that exists already, in the selection or everywhere.
+   * @param {{from: string, to: string, everywhere: boolean, asked: boolean}} rename
+   * @param {{tag: string}[]} known
+   */
+  #renameNote(rename, known) {
+    const toKey = keyOf(rename.to);
+    const merges = (toKey !== keyOf(rename.from))
+      && (known.some(k => keyOf(k.tag) === toKey) || this.#added.has(toKey));
+    const all = rename.everywhere && rename.asked;
+    const key = merges ? (all ? "WillMergeAll" : "WillMerge") : (all ? "WillRenameAll" : "WillRename");
+    return game.i18n.localize(`STAGECRAFT.Tags.${key}`);
   }
 
   /** @inheritDoc */
@@ -204,9 +255,34 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         this.render();
       });
     }
+    const field = this.element.querySelector("input[name=renameTag]");
+    field?.addEventListener("input", () => {
+      if ( this.#editing ) this.#editing.value = field.value;
+    });
+    field?.addEventListener("keydown", event => {
+      if ( event.key === "Enter" ) {
+        // Not the form's submit: take the new name.
+        event.preventDefault();
+        if ( !event.repeat ) this.#commitRename();
+      }
+      else if ( event.key === "Escape" ) {
+        // Foundry handles no keybindings while an input has focus, so Escape never reaches the window.
+        event.preventDefault();
+        this.#cancelRename();
+      }
+    });
     if ( this.#focusInput ) {
       this.#focusInput = false;
       input?.focus();
+    }
+    if ( this.#focusRow ) {
+      const {key, action} = this.#focusRow;
+      this.#focusRow = null;
+      const row = [...this.element.querySelectorAll(".tag-editor-tag")].find(li => li.dataset.key === key);
+      const target = (action === "field") ? row?.querySelector("input[name=renameTag]")
+        : row?.querySelector(`[data-action=${action}]`);
+      target?.focus();
+      if ( action === "field" ) target?.select();
     }
   }
 
@@ -255,6 +331,7 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onToggleRemove(event, target) {
     const key = keyOf(target.dataset.tag ?? "");
     if ( !key ) return;
+    this.#renamed.delete(key);
     if ( this.#added.has(key) ) this.#added.delete(key);
     else if ( this.#removed.has(key) ) this.#removed.delete(key);
     else this.#removed.add(key);
@@ -276,25 +353,168 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
+   * Turn a tag's name into a field; a renamed tag starts with its new name.
+   * @this {TagEditor}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static #onRenameTag(event, target) {
+    const tag = target.dataset.tag ?? "";
+    const key = keyOf(tag);
+    if ( !key || this.#committing ) return;
+    this.#editing = {key, value: this.#renamed.get(key)?.to ?? tag};
+    this.#focusRow = {key, action: "field"};
+    this.render();
+  }
+
+  /** @this {TagEditor} */
+  static #onRenameConfirm() {
+    this.#commitRename();
+  }
+
+  /** @this {TagEditor} */
+  static #onRenameCancel() {
+    this.#cancelRename();
+  }
+
+  /**
+   * @this {TagEditor}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static #onUndoRename(event, target) {
+    const key = keyOf(target.dataset.tag ?? "");
+    this.#renamed.delete(key);
+    this.#focusRow = {key, action: "renameTag"};
+    this.render();
+  }
+
+  #cancelRename() {
+    if ( !this.#editing || this.#committing ) return;
+    this.#focusRow = {key: this.#editing.key, action: "renameTag"};
+    this.#editing = null;
+    this.render();
+  }
+
+  /**
+   * Take the name typed into the rename field. If files outside the selection or saved dialogs carry the tag, ask
+   * whether to rename it only in the selection or everywhere; closing that dialog keeps the field open.
+   * @returns {Promise<boolean>}  Whether the field is closed (taken, or nothing to rename).
+   */
+  async #commitRename() {
+    if ( !this.#editing || this.#committing ) return !this.#editing;
+    const {key} = this.#editing;
+    const from = summarizeTags(this.#targets(), getTagMap()).find(s => keyOf(s.tag) === key)?.tag;
+    const to = normalizeTag(this.#editing.value);
+    // Gone in the meantime (changed elsewhere), emptied, or back to the old name: no rename.
+    if ( !from || !to || (to === from) ) {
+      this.#renamed.delete(key);
+      this.#editing = null;
+      this.#focusRow = {key, action: "renameTag"};
+      this.render();
+      return true;
+    }
+    this.#committing = true;
+    let everywhere = true;
+    let asked = false;
+    try {
+      const uses = tagUsesOutside(getTagMap(), this.#targets(), from, getDialogs());
+      if ( uses.files || uses.dialogs ) {
+        const scope = await this.#askRenameScope(from, to, uses);
+        if ( !scope ) {
+          this.#focusRow = {key, action: "field"};
+          this.render();
+          return false;
+        }
+        everywhere = scope === "everywhere";
+        asked = true;
+      }
+    } finally {
+      this.#committing = false;
+    }
+    this.#renamed.set(key, {from, to, everywhere, asked});
+    this.#editing = null;
+    this.#focusRow = {key, action: "renameTag"};
+    this.render();
+    return true;
+  }
+
+  /**
+   * @param {string} from
+   * @param {string} to
+   * @param {{files: number, dialogs: number}} uses
+   * @returns {Promise<"selection"|"everywhere"|null>}  Null if the dialog was closed.
+   */
+  async #askRenameScope(from, to, uses) {
+    const esc = foundry.utils.escapeHTML;
+    const lines = [
+      uses.files ? game.i18n.format("STAGECRAFT.Tags.RenameScope.Files", {count: uses.files}) : null,
+      uses.dialogs ? game.i18n.format("STAGECRAFT.Tags.RenameScope.Dialogs", {count: uses.dialogs}) : null
+    ].filter(Boolean);
+    const content = `<p>${esc(game.i18n.format("STAGECRAFT.Tags.RenameScope.Content", {from, to}))}</p>`
+      + `<ul>${lines.map(line => `<li>${esc(line)}</li>`).join("")}</ul>`
+      + `<p class="hint">${esc(game.i18n.localize("STAGECRAFT.Tags.RenameScope.Hint"))}</p>`;
+    return DialogV2.wait({
+      window: {title: "STAGECRAFT.Tags.RenameScope.Title"},
+      classes: [MODULE_ID],
+      content,
+      buttons: [
+        {action: "selection", label: "STAGECRAFT.Tags.RenameScope.Selection", default: true},
+        {action: "everywhere", label: "STAGECRAFT.Tags.RenameScope.Everywhere"}
+      ],
+      rejectClose: false
+    });
+  }
+
+  /**
    * Write the differences and close.
    * @this {TagEditor}
    */
   static async #onSubmit() {
-    // A tag still in the input (picked or typed, but not added yet) is saved too.
+    // A tag still in the input (picked or typed, but not added yet) is saved too, and so is a name in a rename
+    // field; if its scope dialog is closed, nothing is saved and the window stays open.
     this.#takeInput();
+    if ( !(await this.#commitRename()) ) return;
     const remove = [...this.#removed];
     const add = [...this.#added.values()];
-    const changes = applyTagEdit(getTagMap(), this.#targets(), {add, remove});
+    const rename = [...this.#renamed.values()];
+    const everywhere = rename.filter(r => r.everywhere);
+    const changes = applyTagEdit(getTagMap(), this.#targets(), {add, remove, rename});
     const count = Object.keys(changes).length;
-    if ( count ) {
-      try {
-        await updateTags(changes);
-      } catch ( err ) {
-        ui.notifications.error(err.message);
-        return;
+    let dialogs = 0;
+    try {
+      if ( count ) await updateTags(changes);
+      if ( everywhere.length ) {
+        dialogs = await renameDialogTags(everywhere);
+        await this.#renamePinned(everywhere);
       }
-      ui.notifications.info(game.i18n.format("STAGECRAFT.Tags.Saved", {count}));
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+      return;
     }
+    const notes = [
+      count ? game.i18n.format("STAGECRAFT.Tags.Saved", {count}) : null,
+      dialogs ? game.i18n.format("STAGECRAFT.Tags.SavedDialogs", {count: dialogs}) : null
+    ].filter(Boolean);
+    if ( notes.length ) ui.notifications.info(notes.join(" "));
     await this.close();
+  }
+
+  /**
+   * Rename tags in the pinned filters of both browsers (world setting).
+   * @param {import("../lib/tag-edit.mjs").TagRename[]} renames
+   */
+  async #renamePinned(renames) {
+    const stored = getSetting("pinnedFilters") ?? {};
+    const stages = normalizeChips(stored.stages);
+    const cards = normalizeChips(stored.cards);
+    const nextStages = renameChips(stages, renames);
+    const nextCards = renameChips(cards, renames);
+    if ( !nextStages && !nextCards ) return;
+    await setSetting("pinnedFilters", {
+      ...stored,
+      stages: normalizeChips(nextStages ?? stages),
+      cards: normalizeChips(nextCards ?? cards)
+    });
   }
 }

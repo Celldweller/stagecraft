@@ -1,7 +1,8 @@
 /**
  * Pure helpers for the cards shown to the players: the stored state and the changes the GM makes to it.
  *
- * State (world setting "shownCards"): `{cards: [{key, path, hidden?}], speaking: key|null, turn?: true, dialog?: id}`.
+ * State (world setting "shownCards"): `{cards: [{key, path, hidden?}], speaking: key|null, turn?: true, dialog?: id,
+ * anonymous?: {key: nameTagId}}`.
  * `cards` is the cast ("Besetzung"): the cards of a scene, each shown or hidden. The players see the shown ones, in
  * the order of the cast, so a card that is uncovered appears at the place prepared for it.
  * - `key` identifies the person (the card's location key), so a variant change replaces the card in place.
@@ -11,6 +12,9 @@
  *   other change stores the state without it.
  * - `dialog` is the saved dialog the cards come from (lib/dialogs.mjs), so the dialog list can mark it and the
  *   history keeps it; the draft carries the dialog it was loaded from.
+ * - `anonymous` names the shown cards whose name the players do not know, each with the name tag laid over its name
+ *   (lib/name-tags.mjs). The GM's store sets it from the unknown names on every change; the helpers below leave it
+ *   out.
  * The order of `cards` is the order on screen; a newly shown card goes to the end (or before the insertion marker).
  * The draft, saved dialogs and the history use the same shape.
  *
@@ -62,6 +66,7 @@ const MAX_LENGTH = 1024;
  * @property {string|null} speaking  Key of the card that speaks; always a shown (not hidden) card.
  * @property {true} [turn]  The state replaced the previous one as a dialog switch.
  * @property {string} [dialog]  Id of the saved dialog the cards come from.
+ * @property {Record<string, string>} [anonymous]  Name tag id by key of a shown card whose name is unknown.
  */
 
 /** @returns {ShownCards} */
@@ -77,7 +82,8 @@ function validString(value) {
 /**
  * Clean the stored state: only string keys and paths within the length limit, each key once (first wins),
  * at most MAX_SHOWN_CARDS, `hidden` only if exactly true, `speaking` only if that card is there and not hidden,
- * `turn` only if exactly true, `dialog` only as a string within the length limit. Never throws.
+ * `turn` only if exactly true, `dialog` only as a string within the length limit, `anonymous` only for shown cards
+ * and only if it names one. Never throws.
  * @param {unknown} data
  * @returns {ShownCards}
  */
@@ -97,6 +103,13 @@ export function sanitizeShownCards(data) {
   if ( validString(data.speaking) && visible.has(data.speaking) ) state.speaking = data.speaking;
   if ( data.turn === true ) state.turn = true;
   if ( validString(data.dialog) ) state.dialog = data.dialog;
+  if ( data.anonymous && (typeof data.anonymous === "object") && !Array.isArray(data.anonymous) ) {
+    const anonymous = {};
+    for ( const [key, id] of Object.entries(data.anonymous) ) {
+      if ( visible.has(key) && validString(id) ) anonymous[key] = id;
+    }
+    if ( Object.keys(anonymous).length ) state.anonymous = anonymous;
+  }
   return state;
 }
 

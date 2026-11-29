@@ -20,24 +20,54 @@
     {{#if tags.length}}
     <ul class="tag-editor-list">
       {{#each tags}}
-      <li class="tag-editor-tag{{#if partial}} partial{{/if}}{{#if removed}} removed{{/if}}{{#if added}} added{{/if}}"
-          data-kind="{{kind}}">
-        <span class="tag-editor-name">{{tag}}</span>
+      <li class="tag-editor-tag{{#if partial}} partial{{/if}}{{#if removed}} removed{{/if}}{{#if added}} added{{/if}}{{#if renameTo}} renamed{{/if}}"
+          data-kind="{{kind}}" data-key="{{key}}">
+        {{#if editing}}
+        <input type="text" name="renameTag" class="tag-editor-rename" value="{{editValue}}"
+               autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done"
+               aria-label="{{localize "STAGECRAFT.Tags.RenameField" tag=tag}}">
+        <button type="button" class="icon fa-solid fa-check" data-action="renameConfirm"
+                aria-label="{{localize "STAGECRAFT.Tags.RenameConfirm"}}"
+                data-tooltip-text="{{localize "STAGECRAFT.Tags.RenameConfirm"}}"></button>
+        <button type="button" class="icon fa-solid fa-xmark" data-action="renameCancel"
+                aria-label="{{localize "STAGECRAFT.Tags.RenameCancel"}}"
+                data-tooltip-text="{{localize "STAGECRAFT.Tags.RenameCancel"}}"></button>
+        {{else}}
+        <span class="tag-editor-name">
+          {{#if renameTo}}
+          <span class="tag-editor-old">{{tag}}</span>
+          <span aria-hidden="true">→</span><span class="stagecraft-visually-hidden">{{localize "STAGECRAFT.Tags.RenamedTo"}}</span>
+          <span class="tag-editor-new">{{renameTo}}</span>
+          {{else}}{{tag}}{{/if}}
+        </span>
         <span class="tag-editor-count">
           {{#if removed}}{{localize "STAGECRAFT.Tags.WillRemove"}}
+          {{else if renameTo}}{{renameNote}}
           {{else if isNew}}{{localize "STAGECRAFT.Tags.WillAdd"}}
           {{else if added}}{{localize "STAGECRAFT.Tags.WillAddAll" total=../total}}
           {{else}}{{count}}/{{total}}{{/if}}
         </span>
-        {{#if partial}}{{#unless removed}}
+        {{#if partial}}{{#unless removed}}{{#unless renameTo}}
         <button type="button" class="tag-editor-all" data-action="applyToAll" data-tag="{{tag}}">
           {{localize "STAGECRAFT.Tags.ApplyToAll"}}
         </button>
-        {{/unless}}{{/if}}
+        {{/unless}}{{/unless}}{{/if}}
+        {{#if canRename}}
+        <button type="button" class="icon fa-solid fa-pen" data-action="renameTag" data-tag="{{tag}}"
+                aria-label="{{localize "STAGECRAFT.Tags.Rename" tag=tag}}"
+                data-tooltip-text="{{localize "STAGECRAFT.Tags.Rename" tag=tag}}"></button>
+        {{/if}}
+        {{#if renameTo}}
+        <button type="button" class="icon fa-solid fa-rotate-left" data-action="undoRename" data-tag="{{tag}}"
+                aria-label="{{localize "STAGECRAFT.Tags.UndoRename" tag=tag}}"
+                data-tooltip-text="{{localize "STAGECRAFT.Tags.UndoRename" tag=tag}}"></button>
+        {{else}}
         <button type="button" class="icon fa-solid {{#if removed}}fa-rotate-left{{else}}fa-xmark{{/if}}"
                 data-action="toggleRemove" data-tag="{{tag}}"
                 aria-label="{{#if removed}}{{localize "STAGECRAFT.Tags.Undo" tag=tag}}{{else}}{{localize "STAGECRAFT.Tags.Remove" tag=tag}}{{/if}}"
                 data-tooltip-text="{{#if removed}}{{localize "STAGECRAFT.Tags.Undo" tag=tag}}{{else}}{{localize "STAGECRAFT.Tags.Remove" tag=tag}}{{/if}}"></button>
+        {{/if}}
+        {{/if}}
       </li>
       {{/each}}
     </ul>

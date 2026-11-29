@@ -14,8 +14,13 @@
  *   starts fading to black right away, so loading time disappears in the black.
  * - With reduced motion every transition is a short fade.
  *
- * Only while the view lock applies (players; the GM in the player view): then the canvas shows the image fitted to
- * the window and centred, which the layer reproduces with `object-fit` and the bar colour behind it.
+ * Only while the view lock applies (players; the GM in the player view).
+ *
+ * The layer shows a copy of the canvas, taken in the scene update before Foundry tears the canvas down: exactly what
+ * the client saw, lights included, and ready in the first frame. A new `<img>` of the previous image would first be
+ * requested again and decoded (the canvas loaded it differently), so the layer showed only its bar colour for a few
+ * frames. Only if the copy fails, the layer falls back to the image, fitted like the locked view with `object-fit`
+ * and the bar colour behind it.
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting } from "./settings.mjs";
@@ -50,7 +55,28 @@ function release() {
 }
 
 /**
- * Show an image as the layer above the canvas.
+ * Copy what the canvas shows into a 2D canvas. The WebGL drawing buffer is not kept once it was shown, so render
+ * once and copy in the same task.
+ * @param {HTMLCanvasElement} view  Foundry's canvas element.
+ * @returns {HTMLCanvasElement|null}  Null if the copy failed.
+ */
+function copyCanvas(view) {
+  try {
+    if ( !view.width || !view.height ) return null;
+    canvas.app.renderer.render(canvas.app.stage);
+    const copy = document.createElement("canvas");
+    copy.width = view.width;
+    copy.height = view.height;
+    copy.getContext("2d", {alpha: false}).drawImage(view, 0, 0);
+    return copy;
+  } catch(err) {
+    console.warn(`${MODULE_ID} | Copying the canvas failed; holding the stage image instead.`, err);
+    return null;
+  }
+}
+
+/**
+ * Show what the canvas shows as the layer above it: a copy of the canvas, or else the image it drew.
  * @param {{src: string, color: string|null}} image
  * @param {string} transition  How the layer leaves once the canvas is ready.
  */
@@ -63,12 +89,16 @@ function hold(image, transition) {
   layer.className = `${MODULE_ID} stage-hold`;
   layer.setAttribute("aria-hidden", "true");
   layer.dataset.transition = transition;
-  if ( image.color ) layer.style.setProperty("--stage-hold-color", image.color);
-  layer.style.setProperty("--stage-hold-fit", (getSetting("stageFit") === "contain") ? "contain" : "cover");
-  const img = document.createElement("img");
-  img.alt = "";
-  img.src = image.src;
-  layer.append(img);
+  const copy = (board instanceof HTMLCanvasElement) ? copyCanvas(board) : null;
+  if ( copy ) layer.append(copy);
+  else {
+    if ( image.color ) layer.style.setProperty("--stage-hold-color", image.color);
+    layer.style.setProperty("--stage-hold-fit", (getSetting("stageFit") === "contain") ? "contain" : "cover");
+    const img = document.createElement("img");
+    img.alt = "";
+    img.src = image.src;
+    layer.append(img);
+  }
   board.after(layer);
   // Dip to black: into the black at once, while the new stage loads.
   if ( (transition === "dip") && !reducedMotion() ) {

@@ -30,7 +30,7 @@
         "Hint": "How a card appears for the players and leaves again. With reduced motion set in the system, every option becomes a short fade.",
         "a2b1": "At its place, the others move along (fade with a slight zoom)",
         "a1b1": "Place opens, card steps forward (fade with a slight zoom)",
-        "a1b2": "Place opens, card turns over like a playing card",
+        "a1b2": "Place opens, then the card turns to its front",
         "a1b3": "Place opens, card comes in from above",
         "a1b4": "Place opens, card fades in",
         "simple": "Simple: fade, the others jump to their place"
@@ -55,7 +55,7 @@
         "Hint": "How variants are recognised in the file names of stages and cards. A template with {name} and {variant}, e.g. {name} ({variant}), or a regular expression between slashes with the named groups name and variant."
       },
       "ThumbSource": {
-        "Name": "Thumbnail storage",
+        "Name": "Preview image storage",
         "Hint": "Where preview images of the stages are stored. “Automatic” uses The Forge Asset Library on The Forge and the user data folder otherwise.",
         "auto": "Automatic",
         "data": "User data",
@@ -63,8 +63,16 @@
         "s3": "Amazon S3"
       },
       "ThumbRoot": {
-        "Name": "Thumbnail folder",
+        "Name": "Preview image folder",
         "Hint": "Folder for the preview images. Empty means stagecraft/thumbs (on The Forge modules/stagecraft/thumbs). Stagecraft creates numbered subfolders in it."
+      },
+      "GMDataSource": {
+        "Name": "GM data storage",
+        "Hint": "Where the data only the GM needs is stored: tags, recently shown, light presets, dialogs and stage names. Players never load it. “Automatic” uses The Forge Asset Library on The Forge and the user data folder otherwise."
+      },
+      "GMDataRoot": {
+        "Name": "GM data folder",
+        "Hint": "Folder for the GM data. Empty means stagecraft/worlds (on The Forge modules/stagecraft/worlds). Stagecraft creates a subfolder per world in it."
       },
       "StageTransition": {
         "Name": "Stage transition",
@@ -82,6 +90,37 @@
         "Hint": "How the stage image fits the players' screen. Players cannot pan or zoom on the stage scene; resizing the window fits the image again.",
         "cover": "Fill the screen (edges may be cut off)",
         "contain": "Show the whole image (bars where the ratio differs)"
+      },
+      "Groups": {
+        "Files": "Files",
+        "Previews": "Preview images",
+        "Stage": "Stage",
+        "Cards": "Cards",
+        "Session": "Session",
+        "Tags": "Tags",
+        "GMData": "GM data"
+      },
+      "SessionStripReplacesHotbar": {
+        "Name": "Session strip replaces the macro bar",
+        "Hint": "While the session strip is open, the macro bar is hidden and the strip takes its place. The macro keys 1–0 still work. Only in this browser."
+      },
+      "SessionLog": {
+        "Name": "Session log",
+        "Hint": "Record what the players see during a session: the active scene, the stage and the cards with speaker and dialog. A red dot in the title bar of the stage and the card browser and beside “Session” in the session strip starts and stops a recording; after the stop it can be downloaded as Markdown or JSON. Recordings lie at the place of the GM data."
+      },
+      "AnonymousCards": {
+        "Name": "Anonymous cards",
+        "Hint": "Cards whose name the players do not know yet are shown with a name tag over their name plate (menu “Name tags”). In the card browser, “Hide Name” and “Show Name” in a card’s context menu set whether the players know the name."
+      },
+      "NameTagReveal": {
+        "Name": "Revealing a name",
+        "Hint": "How the name tag goes when a shown card’s name becomes known (and comes back, played backwards, when it is hidden again).",
+        "instant": "Instantly",
+        "fade": "Fade out slowly",
+        "blur": "Dissolve",
+        "wipe": "Wipe away",
+        "flip": "Name tag flips away",
+        "turn": "Card turns over"
       }
     },
     "Errors": {
@@ -96,6 +135,7 @@
       "SearchPlaceholder": "Search… #tag /variant",
       "Count": "{shown} of {total} locations",
       "Rescan": "Rescan",
+      "ResetWindow": "Reset window size and position",
       "Scanning": "Scanning…",
       "ScannedAt": "Last scan: {date}",
       "Truncated": "The scan stopped at a limit; not all images are listed.",
@@ -105,6 +145,7 @@
       "Variants": "Variants",
       "VariantCount": "{count} variants",
       "BaseVariant": "Default",
+      "Peek": "Large preview (hold)",
       "Rescanned": "Indexed {count} images.",
       "SelectMode": "Select",
       "SelectModeEnd": "End selection",
@@ -129,7 +170,8 @@
       "InfoSearch": "Search",
       "InfoIndex": "Index",
       "NotScanned": "Not scanned yet",
-      "InfoSearchItems": "Typing shows matching tags and variants; Enter adds the highlighted one as a filter.\n#night + Enter sets a tag filter directly.\n/night + Enter sets a variant filter directly.\nThe “Search scopes” button sets where plain text searches."
+      "InfoSearchItems": "Typing shows matching tags and variants; Enter adds the highlighted one as a filter.\n#night + Enter sets a tag filter directly.\n/night + Enter sets a variant filter directly.\nClicking a tag on a tile adds it as a filter.\nThe “Search scopes” button sets where plain text searches.",
+      "TransitionCurrent": "Stage transition: {transition}"
     },
     "CardBrowser": {
       "Title": "Stagecraft – Cards",
@@ -157,10 +199,9 @@
       "PositionDefault": "default",
       "PositionOf": "Card position on “{stage}”",
       "NoneShown": "The cast is empty. A click on a tile shows a card, dragging it here adds it hidden.",
-      "InfoSearchItems": "Typing shows matching tags; Enter adds the highlighted one as a filter.\n#tag + Enter sets a tag filter directly.\nThe “Search scopes” button sets where plain text searches."
+      "InfoSearchItems": "Typing shows matching tags; Enter adds the highlighted one as a filter.\n#tag + Enter sets a tag filter directly.\nClicking a tag on a tile adds it as a filter.\nThe “Search scopes” button sets where plain text searches."
     },
     "Cast": {
-      "RemoveAll": "Remove all",
       "RemoveAllHint": "Empty the cast, hidden cards too. They stay under “Recently shown”.",
       "HideAllHint": "Hide all cards; they stay in the cast.",
       "Show": "Show",
@@ -239,41 +280,41 @@
       "right": "Right, top to bottom"
     },
     "Thumbs": {
-      "Label": "Previews",
+      "Label": "Preview images",
       "Progress": "{done} of {total}",
       "Created": "Created {count} preview images.",
       "SomeFailed": "{count} preview images could not be created. See the browser console for details.",
       "Failed": "Preview images could not be created: {message}",
-      "UploadFailed": "Upload to the thumbnail folder failed."
+      "UploadFailed": "Upload to the preview image folder failed."
     },
     "ThumbCache": {
       "Menu": {
-        "Name": "Preview cache",
-        "Label": "Manage preview cache",
+        "Name": "Preview image cache",
+        "Label": "Manage preview images",
         "Hint": "Status of the preview images, create missing ones, recreate all and list orphaned files."
       },
-      "Title": "Stagecraft – Preview cache",
+      "Title": "Stagecraft – Preview images",
       "Location": "Location",
       "Present": "Present",
       "OfTotal": "{count} of {total}",
       "Missing": "Missing",
       "Failed": "Could not be created",
       "Orphaned": "Orphaned",
-      "NoIndex": "No index yet. Choose “Rescan” in the stage browser’s window menu (⋮) first so previews can be matched to images.",
-      "Reading": "Reading the thumbnail folder…",
-      "Unavailable": "Uploading to the thumbnail folder failed, so the tiles show the originals. Check storage and folder in the settings.",
+      "NoIndex": "No index yet. Choose “Rescan” in the stage browser’s window menu (⋮) first so the preview images can be matched to the images.",
+      "Reading": "Reading the preview image folder…",
+      "Unavailable": "Uploading to the preview image folder failed, so the tiles show the originals. Check storage and folder in the settings.",
       "CreateMissing": "Create missing",
       "Regenerate": "Recreate all",
       "RegenerateHint": "“Recreate all” starts a new numbered subfolder. Foundry cannot delete files; the previous folder stays and can be deleted by hand afterwards.",
-      "RegenerateTitle": "Recreate all previews?",
+      "RegenerateTitle": "Recreate all preview images?",
       "RegenerateConfirm": "All {count} preview images will be recreated in the new subfolder {next}. The previous folder {folder} will no longer be used.",
       "ShowOrphaned": "List orphaned ({count})",
       "OrphanedHint": "These files belong to no image any more, e.g. because it was renamed or deleted. They can be deleted by hand.",
       "ShowOldFolders": "Folders no longer used ({count})",
       "OldFolders": "Folders no longer used",
       "OldFoldersHint": "Earlier subfolders from “Recreate all”. They can be deleted by hand, including their contents.",
-      "ShowFailed": "Images without preview ({count})",
-      "FailedHint": "No preview could be created for these images; see the browser console for details. Their tiles show the original. “Create missing” tries again.",
+      "ShowFailed": "Images without preview image ({count})",
+      "FailedHint": "No preview image could be created for these images; see the browser console for details. Their tiles show the original. “Create missing” tries again.",
       "Copy": "Copy paths",
       "Copied": "Copied",
       "CopyFailed": "Copy failed"
@@ -298,11 +339,31 @@
       "Save": "Save",
       "Saved": "Changed the tags of {count} files.",
       "TitleManyCards": "Tags: {count} cards",
-      "Known": "Known tags"
+      "Known": "Known tags",
+      "Rename": "Rename {tag}",
+      "RenameField": "New name for {tag}",
+      "RenameConfirm": "Rename",
+      "RenameCancel": "Cancel renaming",
+      "RenamedTo": "renamed to",
+      "UndoRename": "Undo renaming {tag}",
+      "WillRename": "will be renamed",
+      "WillRenameAll": "will be renamed everywhere",
+      "WillMerge": "will be merged with an existing tag",
+      "WillMergeAll": "will be merged with an existing tag everywhere",
+      "SavedDialogs": "Tags changed in dialogs: {count}.",
+      "RenameScope": {
+        "Title": "Rename tag",
+        "Content": "“{from}” is also used outside the selection. Where should it be renamed to “{to}”?",
+        "Files": "Files outside the selection: {count}",
+        "Dialogs": "Saved dialogs: {count}",
+        "Hint": "“Everywhere” also renames it in the pinned filters.",
+        "Selection": "Only in the selection",
+        "Everywhere": "Everywhere"
+      }
     },
     "Filter": {
       "Suggestions": "Suggestions",
-      "Scopes": "Search scopes",
+      "Scopes": "Search and sort",
       "ScopesLegend": "Free text searches in",
       "Scope": {
         "name": "Name",
@@ -310,6 +371,20 @@
         "tags": "Tags",
         "folders": "Folders"
       },
+      "SortLegend": "Sort",
+      "Sort": {
+        "name": "Name",
+        "recent": "Recently shown first",
+        "session": "Session, newest first",
+        "group": "Grouped by"
+      },
+      "SortPrefix": "Prefix of the groups",
+      "SortGrouped": "Grouped by {prefix}",
+      "SortCurrent": "Sort: {sort}",
+      "ScopesCurrent": "Search in: {scopes}",
+      "ScopesNone": "nothing",
+      "GroupNone": "Without {prefix}",
+      "SortStatus": "Sorted: {sort}",
       "Type": {
         "tag": "Tag",
         "variant": "Variant"
@@ -317,27 +392,26 @@
       "Active": "Active filters",
       "Pin": "Pin {value} (set on opening)",
       "Unpin": "Unpin {value}",
-      "Remove": "Remove filter {value}"
+      "Remove": "Remove filter {value}",
+      "ShowLegend": "Show"
     },
     "StageScene": {
       "Menu": {
         "Name": "Stage scene",
-        "Label": "Choose stage scene",
+        "Label": "Choose",
         "Hint": "The scene that shows the stages. Stagecraft sets its background image and size on every switch."
       },
       "Title": "Stagecraft – Stage scene",
       "DefaultName": "Stagecraft – Stage",
       "Hint": "On every switch Stagecraft sets the background image, width and height of this scene and removes its padding. Everything else in the scene stays as it is.",
-      "Current": "Current stage scene:",
-      "Active": "active",
-      "Inactive": "not active",
       "None": "No stage scene chosen yet. Choose a scene or create a new one.",
       "Label": "Stage scene",
       "NoneOption": "— none —",
       "Create": "Create new stage scene",
       "Save": "Save",
       "Saved": "Stage scene saved.",
-      "Created": "Created stage scene “{name}”."
+      "Created": "Created stage scene “{name}”.",
+      "NotSet": "Not set"
     },
     "ViewLock": {
       "PlayerView": "Player view: see the stage scene fitted and locked like the players"
@@ -361,7 +435,123 @@
       "Notice": "Lock View locks the stage scene and can conflict with Stagecraft's view lock.",
       "Check": "Check"
     },
+    "Controls": {
+      "Title": "Stagecraft"
+    },
+    "SessionStrip": {
+      "Control": "Session strip",
+      "Label": "Session strip",
+      "Session": "Session",
+      "Stages": "Stages",
+      "TabsLabel": "Dialogs and cards of {tag}",
+      "Tab": {
+        "dialogs": "Dialogs ({count})",
+        "cards": "Cards ({count})"
+      },
+      "NoSessions": "No session tags yet. Tag stages, cards or dialogs with e.g. “Session:E137”.",
+      "NoStages": "No stage tagged “{tag}”.",
+      "NoDialogs": "No dialog tagged “{tag}”.",
+      "NoCards": "No card tagged “{tag}”.",
+      "NoStageIndex": "No stage index in this browser yet: “Rescan” in the stage browser’s window menu (⋮).",
+      "NoCardIndex": "No card index in this browser yet: “Rescan” in the card browser’s window menu (⋮).",
+      "StageShow": "Show {file}",
+      "StageShowNamed": "Show {name} ({file})",
+      "DialogShow": "Show {name} ({cards})",
+      "DialogLoad": "Load {name} ({cards}) into the draft",
+      "CardShow": "Show {name}",
+      "CardHide": "Hide {name}",
+      "CardDraftShow": "Show {name} in the draft",
+      "CardDraftHide": "Hide {name} in the draft",
+      "Previous": "Previous",
+      "Next": "Next"
+    },
+    "QuickSearch": {
+      "Control": "Quick search",
+      "Label": "Quick search",
+      "Close": "Close",
+      "Placeholder": "Search stages, cards and dialogs",
+      "Results": "Results",
+      "Group": {
+        "stages": "Stages",
+        "cards": "Cards",
+        "dialogs": "Dialogs"
+      },
+      "More": "{count} more",
+      "None": "Nothing found for “{query}”.",
+      "Status": "Results: {count}",
+      "Action": {
+        "Show": "Show",
+        "Hide": "Hide",
+        "DraftShow": "Show in the draft",
+        "DraftHide": "Hide in the draft",
+        "Load": "Load into the draft"
+      },
+      "Keys": {
+        "Choose": "choose",
+        "Run": "run",
+        "Close": "close"
+      }
+    },
+    "SessionLog": {
+      "Button": "Record session log",
+      "Start": "Start recording",
+      "Stop": "Stop recording",
+      "Unwritable": "The recording cannot be written (GM data locked).",
+      "Stopped": "Recording stopped",
+      "DownloadPrompt": "Download the recording?",
+      "JSON": "JSON",
+      "Later": "Not now",
+      "SessionValue": "Session {session}",
+      "Events": "Entries: {count}",
+      "DurationShort": "< 1 min",
+      "DurationHours": "{hours} h {minutes} min",
+      "DurationMinutes": "{minutes} min",
+      "ListTitle": "Session logs",
+      "ListHint": "Recordings at the place of the GM data, newest first. A recording started again within five minutes of its stop goes on in the same file.",
+      "ListEmpty": "No recordings yet.",
+      "ListError": "The recordings could not be listed: {error}",
+      "Running": "recording",
+      "Unreadable": "This recording cannot be read.",
+      "Menu": {
+        "Name": "Session logs",
+        "Label": "Recordings",
+        "Hint": "List and download the recordings of the session log."
+      },
+      "Markdown": {
+        "Label": "Markdown",
+        "Title": "Recording – {date}",
+        "TitleSession": "Session {session} – {date}",
+        "Recorded": "Recorded {from}–{to} ({duration})",
+        "Scene": "Scene: {name}",
+        "Stage": "Stage: {name}",
+        "NoStage": "Stage: none",
+        "Cards": "Cards: {cards}",
+        "Dialog": "Dialog “{name}”: {cards}",
+        "NoCards": "none",
+        "Speaking": "speaking",
+        "Paused": "Recording paused",
+        "Resumed": "Recording resumed",
+        "Ended": "Recording stopped",
+        "Anonymous": "anonymous"
+      }
+    },
     "Keybindings": {
+      "toggleStageBrowser": {
+        "Name": "Open / close stage browser",
+        "Hint": "Like its button in the Stagecraft controls."
+      },
+      "toggleCardBrowser": {
+        "Name": "Open / close card browser",
+        "Hint": "Like its button in the Stagecraft controls."
+      },
+      "toggleSessionStrip": {
+        "Name": "Open / close session strip",
+        "Hint": "Like its button in the Stagecraft controls."
+      },
+      "quickSearch": {
+        "Name": "Open quick search",
+        "Hint": "Like its button in the Stagecraft controls: finds stages, cards and dialogs."
+      },
       "EndDialog": {
         "Name": "End Dialog",
         "Hint": "Empty the cast: all cards go, hidden ones too."
@@ -477,17 +667,17 @@
       "Menu": {
         "Name": "Export / import tags",
         "Label": "Export / import tags",
-        "Hint": "Save all tags as a JSON file, edit them externally and read them back in, also for bulk changes or the Eagle import."
+        "Hint": "Export tags per tile as a JSON file, fill them in outside Foundry and import them again; also for the Eagle import."
       },
       "Title": "Stagecraft – Export / import tags",
       "Export": "Export",
-      "ExportHint": "{count} files have tags. The export contains path and tags of each file.",
+      "ExportHint": "One entry per tile, by its name, to be filled in outside Foundry. If single variants carry more tags than the whole tile, they are listed under “variants”.",
       "ExportButton": "Download as JSON",
       "Import": "Import",
-      "NoIndex": "No index yet. Choose “Rescan” in the stage browser’s window menu (⋮) first; the import matches entries to the scanned files.",
-      "ImportHint": "Entries are matched by path, otherwise by unique file name. A preview shows all changes; only “Apply” saves.",
+      "NoIndex": "No index yet. First choose “Rescan” in the window menu (⋮) of the stage or card browser; the import matches the entries to the scanned images.",
+      "ImportHint": "Entries are matched by tile name, older files (version 1) by path, then by unique file name. Empty entries change nothing. A preview shows every change first; only “Apply” saves.",
       "Mode": "Existing tags",
-      "ModeReplace": "Replace: the file then has exactly the imported tags",
+      "ModeReplace": "Replace: afterwards exactly the imported tags apply",
       "ModeMerge": "Merge: imported tags are added, nothing is removed",
       "File": "File (JSON)",
       "Preview": "Preview for {file}",
@@ -504,7 +694,8 @@
       "Applied": "Applied the tags of {count} files.",
       "Reason": {
         "NotFound": "No file with this path or name in the index",
-        "Ambiguous": "File name occurs more than once; please give the path"
+        "Ambiguous": "File name occurs more than once; please give the path",
+        "NoTile": "No tile with this name"
       },
       "Error": {
         "TooLarge": "The file is larger than 5 MB.",
@@ -517,8 +708,27 @@
         "InvalidKey": "Invalid or overlong path; entry skipped.",
         "TagsNotAnArray": "Tags are not a list; entry skipped.",
         "TooManyTags": "Too many tags; entry skipped.",
-        "InvalidTagsDropped": "Invalid tags were left out."
-      }
+        "InvalidTagsDropped": "Invalid tags were left out.",
+        "NoSections": "The file contains neither “stages” nor “cards”.",
+        "SectionNotAnObject": "“stages” or “cards” is not an object.",
+        "InvalidName": "Invalid or overlong name; entry skipped.",
+        "InvalidEntry": "Neither a list nor an object with “tags”; entry skipped.",
+        "InvalidVariants": "“variants” is invalid; skipped.",
+        "UnknownVariant": "This variant does not exist; its tags were left out."
+      },
+      "ExportNoIndex": "No index yet. First choose “Rescan” in the window menu (⋮) of the stage or card browser.",
+      "Counts": "{kind}: {total} tiles, {untagged} of them without tags",
+      "NotRead": "{kind}: not scanned",
+      "Kind": {
+        "stages": "Stage",
+        "cards": "Card"
+      },
+      "Scope": "Scope",
+      "ScopeAll": "All tiles",
+      "ScopeUntagged": "Only tiles without tags",
+      "ChangedTiles": "{count} tiles change ({files} files)",
+      "UnchangedTiles": "{count} tiles stay the same",
+      "Fresh": "new"
     },
     "History": {
       "Label": "Recently shown",
@@ -526,6 +736,137 @@
       "RestoreHint": "Click: show again",
       "LoadHint": "Click: load into the draft",
       "Unknown": "This entry no longer exists."
+    },
+    "GMData": {
+      "Kind": {
+        "tags": "Tags",
+        "recent": "Recently shown",
+        "lights": "Light presets",
+        "dialogs": "Dialogs",
+        "stage-names": "Stage names",
+        "session-log": "Session log",
+        "unknown-names": "Unknown names"
+      },
+      "ReadOnly": "{kind} cannot be changed: the file could not be read ({reason}).",
+      "Reason": {
+        "size": "file too large",
+        "json": "not valid JSON",
+        "format": "not a Stagecraft file",
+        "kind": "file of another kind",
+        "world": "file of another world",
+        "version": "file of a newer Stagecraft version",
+        "missing": "file listed but not found",
+        "moveMismatch": "the moved data did not match when read back"
+      },
+      "Pending": {
+        "Title": "Unsaved changes",
+        "Content": "{count} changes to {kind} from {date} were not saved, and the file has changed since. Save them on top of it?",
+        "Save": "Save",
+        "Discard": "Discard"
+      },
+      "State": {
+        "loading": "GM data loading",
+        "saved": "GM data saved",
+        "pending": "GM data: saving changes",
+        "error": "GM data not saved"
+      },
+      "Detail": {
+        "loading": "{kind}: loading",
+        "pending": "{kind}: {count} pending",
+        "failed": "{kind}: saving failed ({count}×), trying again",
+        "locked": "{kind}: read only ({reason})"
+      },
+      "Click": {
+        "error": "Click to try again."
+      },
+      "Announce": {
+        "error": "GM data could not be saved.",
+        "saved": "GM data saved again."
+      },
+      "Move": {
+        "Title": "New folder for GM data",
+        "Content": "{folder} holds no GM data of this world yet for: {kinds}. Copy the current data there? The files at the old place stay.",
+        "Copy": "Copy",
+        "Skip": "Do not copy"
+      },
+      "Backups": {
+        "Title": "GM data backups",
+        "Menu": {
+          "Name": "GM data backups",
+          "Label": "Backups",
+          "Hint": "Where the GM data lies, whether it is saved, and its backups: five per kind, written on the first save of a session."
+        },
+        "Location": "Location",
+        "State": "State",
+        "Hint": "Restoring replaces the current data of that kind and saves it; the current state goes into the backups.",
+        "Reading": "Reading backups …",
+        "None": "No backups yet. They are written on the first save of each session.",
+        "Caption": "Backups of the GM data",
+        "Kind": "Kind",
+        "Date": "Backed up",
+        "Revision": "Revision",
+        "Action": "Action",
+        "Restore": "Restore",
+        "RestoreRow": "Restore: {kind} from {date}",
+        "RestoreTitle": "Restore backup",
+        "RestoreConfirm": "Replace the current {kind} with the backup from {date}?",
+        "Restored": "{kind} restored from the backup of {date}.",
+        "Unreadable": "The backup could not be read."
+      }
+    },
+    "NameTags": {
+      "Menu": {
+        "Name": "Name tags",
+        "Label": "Edit name tags",
+        "Hint": "The name tags laid over the name plate of anonymous cards, per aspect ratio of the cards."
+      },
+      "Title": "Name tags",
+      "Hint": "A name tag is an image (e.g. a plate reading “Unknown”) laid over the name plate of a card whose name the players do not know. Each profile is for the cards of one aspect ratio; the first that fits a card is used.",
+      "Disabled": "Anonymous cards are switched off in the module settings; the name tags are not used until then.",
+      "Profiles": "Profiles",
+      "Empty": "No name tag yet.",
+      "Unnamed": "Name tag {number}",
+      "Add": "Add",
+      "Remove": "Remove",
+      "MoveUp": "Move up",
+      "MoveDown": "Move down",
+      "OrderHint": "If several profiles fit a card, the upper one is used.",
+      "Name": "Name",
+      "Image": "Image",
+      "Aspect": "Aspect ratio",
+      "AspectWidth": "Aspect ratio: width",
+      "AspectHeight": "Aspect ratio: height",
+      "Tolerance": "Tolerance in percent",
+      "AspectHint": "For cards of this width to height, e.g. 2 : 3, within the tolerance.",
+      "Position": "Place on the card (percent)",
+      "Rect": {
+        "x": "Left",
+        "y": "Top",
+        "w": "Width",
+        "h": "Height"
+      },
+      "Sample": "Sample card",
+      "SampleNone": "No cards in the index yet: rescan the card browser to place the name tag over a card.",
+      "SampleMismatch": "This card has another aspect ratio: the profile would not be used for it.",
+      "DragHint": "Drag to move; drag the corner to resize",
+      "Find": "Find position",
+      "FindHint": "Looks for the place on the sample card where the name tag matches the card’s own plate best.",
+      "Finding": "Searching …",
+      "Found": "Found (difference {error}).",
+      "FoundUncertain": "Best match placed, but uncertain (difference {error}): check the place.",
+      "NotFound": "The name tag is larger than the card.",
+      "Unreadable": "The images could not be read.",
+      "ImageMissing": "Choose an image for every name tag.",
+      "Save": "Save",
+      "Saved": "Name tags saved.",
+      "Unknown": "Name unknown",
+      "ShowName": "Show Name",
+      "HideName": "Hide Name",
+      "Filter": "Only unknown names",
+      "Unfit": "No name tag fits {names}: shown hidden in the cast, so the players do not see the name."
+    },
+    "CardLayer": {
+      "HideCard": "Hide card"
     }
   }
 }

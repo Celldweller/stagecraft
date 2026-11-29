@@ -34,7 +34,7 @@
                   remaining tags (shown on hover). It wraps upwards, so the first line keeps its place. --}}
             <span class="stage-tile-tags">
               {{#each tags}}
-              <span class="stage-tile-tag" data-kind="{{kind}}" data-tooltip-text="{{tag}}">{{text}}</span>
+              <span class="stage-tile-tag" data-kind="{{kind}}" data-tag="{{tag}}" data-tooltip-text="{{tag}}">{{text}}</span>
               {{/each}}
               {{#if tags.length}}
               {{!-- Shown with the count once the labels are fitted into one line (scripts/apps/tile-tag-fit.mjs). --}}
@@ -61,6 +61,12 @@
         <button type="button" class="stage-tile-name" data-action="renameStage" data-file-name="{{name}}">
           <i class="fa-solid fa-users stage-tile-name-icon" aria-hidden="true"></i>
           <span class="stage-tile-name-text">{{name}}</span>
+        </button>
+        {{!-- Large preview while held (pointer or Space; MediaBrowser#bindTilePeek); no action, so a click does
+              nothing else. --}}
+        <button type="button" class="stage-tile-peek" aria-label="{{@root.peekLabel}}"
+                data-tooltip-text="{{@root.peekLabel}}">
+          <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
         </button>
         {{#if hasVariants}}
         <ul class="stage-tile-variants" aria-label="{{localize "STAGECRAFT.Browser.Variants"}}">

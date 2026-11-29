@@ -36,7 +36,7 @@ export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) 
 
   /** @override */
   static PARTS = {
-    body: {template: `modules/${MODULE_ID}/templates/stage-scene-config.hbs`}
+    body: {template: `modules/${MODULE_ID}/templates/stage-scene-config.hbs`, scrollable: [""]}
   };
 
   /** Open the single window, or bring it to the front. */
@@ -64,7 +64,7 @@ export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) 
       .map(scene => ({id: scene.id, name: scene.name, selected: scene.id === current?.id}))
       .sort((a, b) => a.name.localeCompare(b.name, game.i18n.lang, {sensitivity: "base"}));
     return Object.assign(context, {
-      current: current ? {name: current.name, active: current.active} : null,
+      current: Boolean(current),
       scenes,
       lockView: isLockViewActive() ? {
         conflicts: getLockViewConflicts(current).map(key => game.i18n.localize(`STAGECRAFT.LockView.Conflict.${key}`))

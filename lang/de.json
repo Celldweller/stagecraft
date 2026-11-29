@@ -30,7 +30,7 @@
         "Hint": "Wie eine Card bei den Spielern erscheint und wieder geht. Ist im System reduzierte Bewegung eingestellt, wird jede Variante zu einem kurzen Überblenden.",
         "a2b1": "An ihrem Platz, die anderen rücken nach (Einblenden mit leichtem Zoom)",
         "a1b1": "Platz öffnet sich, Card tritt nach vorn (Einblenden mit leichtem Zoom)",
-        "a1b2": "Platz öffnet sich, Card wird umgedreht wie eine Spielkarte",
+        "a1b2": "Platz öffnet sich, dann dreht sich die Card nach vorn",
         "a1b3": "Platz öffnet sich, Card kommt von oben",
         "a1b4": "Platz öffnet sich, Card blendet ein",
         "simple": "Einfach: Überblenden, die anderen springen an ihren Platz"
@@ -55,7 +55,7 @@
         "Hint": "Wie Varianten in den Dateinamen von Stages und Cards erkannt werden. Eine Vorlage mit {name} und {variant}, zum Beispiel {name} ({variant}), oder ein regulärer Ausdruck zwischen Schrägstrichen mit den benannten Gruppen name und variant."
       },
       "ThumbSource": {
-        "Name": "Speicher für Vorschauen",
+        "Name": "Speicher für Vorschaubilder",
         "Hint": "Wo die Vorschaubilder der Stages liegen. „Automatisch“ nimmt auf The Forge die Asset Library, sonst die Benutzerdaten.",
         "auto": "Automatisch",
         "data": "Benutzerdaten",
@@ -63,8 +63,16 @@
         "s3": "Amazon S3"
       },
       "ThumbRoot": {
-        "Name": "Ordner für Vorschauen",
+        "Name": "Ordner für Vorschaubilder",
         "Hint": "Ordner für die Vorschaubilder. Leer bedeutet stagecraft/thumbs (auf The Forge modules/stagecraft/thumbs). Stagecraft legt darin nummerierte Unterordner an."
+      },
+      "GMDataSource": {
+        "Name": "Speicher für GM-Daten",
+        "Hint": "Wo die Daten liegen, die nur der GM braucht: Tags, „Zuletzt gezeigt“, Licht-Presets, Dialoge und Stage-Namen. Spieler laden sie nie. „Automatisch“ nimmt auf The Forge die Asset Library, sonst die Benutzerdaten."
+      },
+      "GMDataRoot": {
+        "Name": "Ordner für GM-Daten",
+        "Hint": "Ordner für die GM-Daten. Leer bedeutet stagecraft/worlds (auf The Forge modules/stagecraft/worlds). Stagecraft legt darin einen Unterordner je Welt an."
       },
       "StageTransition": {
         "Name": "Stage-Übergang",
@@ -82,6 +90,37 @@
         "Hint": "Wie das Stage-Bild den Bildschirm der Spieler ausfüllt. Auf der Stage-Szene können Spieler weder verschieben noch zoomen; bei geänderter Fenstergröße passt sich das Bild neu an.",
         "cover": "Füllend (Ränder können abgeschnitten werden)",
         "contain": "Vollständig (Balken bei abweichendem Seitenverhältnis)"
+      },
+      "Groups": {
+        "Files": "Dateien",
+        "Previews": "Vorschaubilder",
+        "Stage": "Stage",
+        "Cards": "Cards",
+        "Session": "Session",
+        "Tags": "Tags",
+        "GMData": "GM-Daten"
+      },
+      "SessionStripReplacesHotbar": {
+        "Name": "Session-Leiste ersetzt die Makroleiste",
+        "Hint": "Solange die Session-Leiste offen ist, ist die Makroleiste ausgeblendet und die Leiste rückt an ihren Platz. Die Makro-Tasten 1–0 wirken weiter. Gilt nur in diesem Browser."
+      },
+      "SessionLog": {
+        "Name": "Session-Log",
+        "Hint": "Zeichnet auf, was die Spieler während einer Session sehen: die aktive Szene, die Stage und die Cards mit Sprecher und Dialog. Ein roter Punkt in der Titelzeile von Stage- und Card-Browser und neben „Session“ in der Session-Leiste startet und beendet eine Aufnahme; nach dem Beenden lässt sie sich als Markdown oder JSON herunterladen. Aufnahmen liegen am Speicherort der GM-Daten."
+      },
+      "AnonymousCards": {
+        "Name": "Anonyme Cards",
+        "Hint": "Cards, deren Namen die Spieler noch nicht kennen, erscheinen mit einer Namensplakette über ihrem Namensschild (Menü „Namensplaketten“). Im Card-Browser legen „Namen verbergen“ und „Namen zeigen“ im Kontextmenü einer Card fest, ob die Spieler den Namen kennen."
+      },
+      "NameTagReveal": {
+        "Name": "Namen enthüllen",
+        "Hint": "Wie die Plakette verschwindet, wenn der Name einer gezeigten Card bekannt wird (und rückwärts zurückkommt, wenn er wieder verborgen wird).",
+        "instant": "Sofort",
+        "fade": "Langsam ausblenden",
+        "blur": "Auflösen",
+        "wipe": "Wegwischen",
+        "flip": "Plakette klappt weg",
+        "turn": "Card dreht sich"
       }
     },
     "Errors": {
@@ -96,6 +135,7 @@
       "SearchPlaceholder": "Suchen … #Tag /Variante",
       "Count": "{shown} von {total} Locations",
       "Rescan": "Neu einlesen",
+      "ResetWindow": "Fenstergröße und -position zurücksetzen",
       "Scanning": "Wird eingelesen …",
       "ScannedAt": "Zuletzt eingelesen: {date}",
       "Truncated": "Das Einlesen wurde an einer Obergrenze abgebrochen; es fehlen Bilder.",
@@ -105,6 +145,7 @@
       "Variants": "Varianten",
       "VariantCount": "{count} Varianten",
       "BaseVariant": "Standard",
+      "Peek": "Große Vorschau (gedrückt halten)",
       "Rescanned": "{count} Bilder eingelesen.",
       "SelectMode": "Auswählen",
       "SelectModeEnd": "Auswahl beenden",
@@ -129,7 +170,8 @@
       "InfoSearch": "Suchen",
       "InfoIndex": "Index",
       "NotScanned": "Noch nicht eingelesen",
-      "InfoSearchItems": "Beim Tippen erscheinen passende Tags und Varianten; Enter nimmt den markierten als Filter.\n#nacht + Enter setzt direkt einen Tag-Filter.\n/nacht + Enter setzt direkt einen Varianten-Filter.\nDer Knopf „Suchbereiche“ legt fest, wo freier Text sucht."
+      "InfoSearchItems": "Beim Tippen erscheinen passende Tags und Varianten; Enter nimmt den markierten als Filter.\n#nacht + Enter setzt direkt einen Tag-Filter.\n/nacht + Enter setzt direkt einen Varianten-Filter.\nEin Klick auf einen Tag einer Kachel fügt ihn als Filter hinzu.\nDer Knopf „Suchbereiche“ legt fest, wo freier Text sucht.",
+      "TransitionCurrent": "Stage-Übergang: {transition}"
     },
     "CardBrowser": {
       "Title": "Stagecraft – Cards",
@@ -157,10 +199,9 @@
       "PositionDefault": "Standard",
       "PositionOf": "Position der Cards auf „{stage}“",
       "NoneShown": "Die Besetzung ist leer. Ein Klick auf eine Kachel zeigt eine Card, Ziehen hierher stellt sie verdeckt ein.",
-      "InfoSearchItems": "Beim Tippen erscheinen passende Tags; Enter nimmt den markierten als Filter.\n#tag + Enter setzt direkt einen Tag-Filter.\nDer Knopf „Suchbereiche“ legt fest, wo freier Text sucht."
+      "InfoSearchItems": "Beim Tippen erscheinen passende Tags; Enter nimmt den markierten als Filter.\n#tag + Enter setzt direkt einen Tag-Filter.\nEin Klick auf einen Tag einer Kachel fügt ihn als Filter hinzu.\nDer Knopf „Suchbereiche“ legt fest, wo freier Text sucht."
     },
     "Cast": {
-      "RemoveAll": "Alle entfernen",
       "RemoveAllHint": "Die Besetzung leeren, auch die verdeckten Cards. Sie bleiben unter „Zuletzt gezeigt“.",
       "HideAllHint": "Alle Cards verdecken; sie bleiben in der Besetzung.",
       "Show": "Aufdecken",
@@ -239,33 +280,33 @@
       "right": "Rechts, von oben nach unten"
     },
     "Thumbs": {
-      "Label": "Vorschauen",
+      "Label": "Vorschaubilder",
       "Progress": "{done} von {total}",
       "Created": "{count} Vorschaubilder erzeugt.",
       "SomeFailed": "{count} Vorschaubilder konnten nicht erzeugt werden. Details in der Browser-Konsole.",
       "Failed": "Vorschaubilder konnten nicht erzeugt werden: {message}",
-      "UploadFailed": "Das Hochladen in den Ordner für Vorschauen ist fehlgeschlagen."
+      "UploadFailed": "Das Hochladen in den Ordner für Vorschaubilder ist fehlgeschlagen."
     },
     "ThumbCache": {
       "Menu": {
-        "Name": "Vorschau-Cache",
-        "Label": "Vorschau-Cache verwalten",
+        "Name": "Cache der Vorschaubilder",
+        "Label": "Vorschaubilder verwalten",
         "Hint": "Status der Vorschaubilder, fehlende erzeugen, alle neu erzeugen und verwaiste Dateien auflisten."
       },
-      "Title": "Stagecraft – Vorschau-Cache",
+      "Title": "Stagecraft – Vorschaubilder",
       "Location": "Speicherort",
       "Present": "Vorhanden",
       "OfTotal": "{count} von {total}",
       "Missing": "Fehlend",
       "Failed": "Nicht erzeugbar",
       "Orphaned": "Verwaist",
-      "NoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage-Browsers „Neu einlesen“ wählen, dann lassen sich Vorschauen zuordnen.",
-      "Reading": "Der Ordner für Vorschauen wird gelesen …",
-      "Unavailable": "Das Hochladen in den Ordner für Vorschauen ist fehlgeschlagen. Die Kacheln zeigen deshalb die Originale. Speicher und Ordner in den Einstellungen prüfen.",
+      "NoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage-Browsers „Neu einlesen“ wählen, dann lassen sich die Vorschaubilder zuordnen.",
+      "Reading": "Der Ordner für Vorschaubilder wird gelesen …",
+      "Unavailable": "Das Hochladen in den Ordner für Vorschaubilder ist fehlgeschlagen. Die Kacheln zeigen deshalb die Originale. Speicher und Ordner in den Einstellungen prüfen.",
       "CreateMissing": "Fehlende erzeugen",
       "Regenerate": "Alle neu erzeugen",
       "RegenerateHint": "„Alle neu erzeugen“ legt einen neuen nummerierten Unterordner an. Foundry kann keine Dateien löschen; der bisherige Ordner bleibt liegen und lässt sich danach von Hand löschen.",
-      "RegenerateTitle": "Alle Vorschauen neu erzeugen?",
+      "RegenerateTitle": "Alle Vorschaubilder neu erzeugen?",
       "RegenerateConfirm": "Alle {count} Vorschaubilder werden im neuen Unterordner {next} neu erzeugt. Der bisherige Ordner {folder} wird nicht mehr verwendet.",
       "ShowOrphaned": "Verwaiste auflisten ({count})",
       "OrphanedHint": "Diese Dateien gehören zu keinem Bild mehr, etwa weil es umbenannt oder gelöscht wurde. Sie lassen sich von Hand löschen.",
@@ -273,7 +314,7 @@
       "OldFolders": "Nicht mehr verwendete Ordner",
       "OldFoldersHint": "Frühere Unterordner aus „Alle neu erzeugen“. Sie lassen sich samt Inhalt von Hand löschen.",
       "ShowFailed": "Nicht erzeugbare Bilder ({count})",
-      "FailedHint": "Für diese Bilder ließ sich keine Vorschau erzeugen, Details in der Browser-Konsole. Ihre Kacheln zeigen das Original. „Fehlende erzeugen“ versucht es erneut.",
+      "FailedHint": "Für diese Bilder ließ sich kein Vorschaubild erzeugen, Details in der Browser-Konsole. Ihre Kacheln zeigen das Original. „Fehlende erzeugen“ versucht es erneut.",
       "Copy": "Pfade kopieren",
       "Copied": "Kopiert",
       "CopyFailed": "Kopieren fehlgeschlagen"
@@ -298,11 +339,31 @@
       "Save": "Speichern",
       "Saved": "Tags von {count} Dateien geändert.",
       "TitleManyCards": "Tags: {count} Cards",
-      "Known": "Vorhandene Tags"
+      "Known": "Vorhandene Tags",
+      "Rename": "{tag} umbenennen",
+      "RenameField": "Neuer Name für {tag}",
+      "RenameConfirm": "Umbenennen",
+      "RenameCancel": "Umbenennen abbrechen",
+      "RenamedTo": "umbenannt in",
+      "UndoRename": "Umbenennen von {tag} rückgängig machen",
+      "WillRename": "wird umbenannt",
+      "WillRenameAll": "wird überall umbenannt",
+      "WillMerge": "wird mit vorhandenem Tag zusammengelegt",
+      "WillMergeAll": "wird überall mit vorhandenem Tag zusammengelegt",
+      "SavedDialogs": "Tags in Dialogen geändert: {count}.",
+      "RenameScope": {
+        "Title": "Tag umbenennen",
+        "Content": "„{from}“ gibt es auch außerhalb der Auswahl. Wo soll der Tag in „{to}“ umbenannt werden?",
+        "Files": "Dateien außerhalb der Auswahl: {count}",
+        "Dialogs": "Gespeicherte Dialoge: {count}",
+        "Hint": "„Überall“ benennt ihn auch in den angehefteten Filtern um.",
+        "Selection": "Nur in der Auswahl",
+        "Everywhere": "Überall"
+      }
     },
     "Filter": {
       "Suggestions": "Vorschläge",
-      "Scopes": "Suchbereiche",
+      "Scopes": "Suche und Sortierung",
       "ScopesLegend": "Freitext sucht in",
       "Scope": {
         "name": "Name",
@@ -310,6 +371,20 @@
         "tags": "Tags",
         "folders": "Ordner"
       },
+      "SortLegend": "Sortierung",
+      "Sort": {
+        "name": "Name",
+        "recent": "Zuletzt gezeigt zuerst",
+        "session": "Session, neueste zuerst",
+        "group": "Gruppiert nach"
+      },
+      "SortPrefix": "Präfix der Gruppen",
+      "SortGrouped": "Gruppiert nach {prefix}",
+      "SortCurrent": "Sortierung: {sort}",
+      "ScopesCurrent": "Suchen in: {scopes}",
+      "ScopesNone": "nichts",
+      "GroupNone": "Ohne {prefix}",
+      "SortStatus": "Sortiert: {sort}",
       "Type": {
         "tag": "Tag",
         "variant": "Variante"
@@ -317,27 +392,26 @@
       "Active": "Aktive Filter",
       "Pin": "{value} anheften (beim Öffnen gesetzt)",
       "Unpin": "{value} nicht mehr anheften",
-      "Remove": "Filter {value} entfernen"
+      "Remove": "Filter {value} entfernen",
+      "ShowLegend": "Anzeigen"
     },
     "StageScene": {
       "Menu": {
         "Name": "Stage-Szene",
-        "Label": "Stage-Szene wählen",
+        "Label": "Wählen",
         "Hint": "Die Szene, die die Stages zeigt. Stagecraft setzt bei jedem Wechsel ihr Hintergrundbild und ihre Größe."
       },
       "Title": "Stagecraft – Stage-Szene",
       "DefaultName": "Stagecraft – Stage",
       "Hint": "Bei jedem Wechsel setzt Stagecraft Hintergrundbild, Breite und Höhe dieser Szene und entfernt ihren Rand (Padding). Alles andere in der Szene bleibt, wie es ist.",
-      "Current": "Aktuelle Stage-Szene:",
-      "Active": "aktiv",
-      "Inactive": "nicht aktiv",
       "None": "Noch keine Stage-Szene gewählt. Wähle eine Szene oder lege eine neue an.",
       "Label": "Stage-Szene",
       "NoneOption": "– keine –",
       "Create": "Neue Stage-Szene anlegen",
       "Save": "Speichern",
       "Saved": "Stage-Szene gespeichert.",
-      "Created": "Stage-Szene „{name}“ angelegt."
+      "Created": "Stage-Szene „{name}“ angelegt.",
+      "NotSet": "Nicht festgelegt"
     },
     "ViewLock": {
       "PlayerView": "Spieleransicht: die Stage-Szene angepasst und gesperrt sehen wie die Spieler"
@@ -361,7 +435,123 @@
       "Notice": "Lock View sperrt die Stage-Szene und kann mit der Ansichtssperre von Stagecraft kollidieren.",
       "Check": "Prüfen"
     },
+    "Controls": {
+      "Title": "Stagecraft"
+    },
+    "SessionStrip": {
+      "Control": "Session-Leiste",
+      "Label": "Session-Leiste",
+      "Session": "Session",
+      "Stages": "Stages",
+      "TabsLabel": "Dialoge und Cards von {tag}",
+      "Tab": {
+        "dialogs": "Dialoge ({count})",
+        "cards": "Cards ({count})"
+      },
+      "NoSessions": "Noch keine Session-Tags. Gib Stages, Cards oder Dialogen ein Tag wie „Session:E137“.",
+      "NoStages": "Keine Stage mit dem Tag „{tag}“.",
+      "NoDialogs": "Kein Dialog mit dem Tag „{tag}“.",
+      "NoCards": "Keine Card mit dem Tag „{tag}“.",
+      "NoStageIndex": "In diesem Browser gibt es noch keinen Stage-Index: „Neu einlesen“ im Fenstermenü (⋮) des Stage-Browsers.",
+      "NoCardIndex": "In diesem Browser gibt es noch keinen Card-Index: „Neu einlesen“ im Fenstermenü (⋮) des Card-Browsers.",
+      "StageShow": "{file} zeigen",
+      "StageShowNamed": "{name} ({file}) zeigen",
+      "DialogShow": "{name} ({cards}) zeigen",
+      "DialogLoad": "{name} ({cards}) in den Entwurf laden",
+      "CardShow": "{name} zeigen",
+      "CardHide": "{name} verdecken",
+      "CardDraftShow": "{name} im Entwurf zeigen",
+      "CardDraftHide": "{name} im Entwurf verdecken",
+      "Previous": "Vorherige",
+      "Next": "Nächste"
+    },
+    "QuickSearch": {
+      "Control": "Schnellsuche",
+      "Label": "Schnellsuche",
+      "Close": "Schließen",
+      "Placeholder": "Stages, Cards und Dialoge suchen",
+      "Results": "Treffer",
+      "Group": {
+        "stages": "Stages",
+        "cards": "Cards",
+        "dialogs": "Dialoge"
+      },
+      "More": "{count} weitere",
+      "None": "Nichts gefunden für „{query}“.",
+      "Status": "Treffer: {count}",
+      "Action": {
+        "Show": "Zeigen",
+        "Hide": "Verdecken",
+        "DraftShow": "Im Entwurf zeigen",
+        "DraftHide": "Im Entwurf verdecken",
+        "Load": "In den Entwurf laden"
+      },
+      "Keys": {
+        "Choose": "auswählen",
+        "Run": "ausführen",
+        "Close": "schließen"
+      }
+    },
+    "SessionLog": {
+      "Button": "Session-Log aufnehmen",
+      "Start": "Aufnahme starten",
+      "Stop": "Aufnahme beenden",
+      "Unwritable": "Die Aufnahme kann nicht geschrieben werden (GM-Daten gesperrt).",
+      "Stopped": "Aufnahme beendet",
+      "DownloadPrompt": "Aufnahme herunterladen?",
+      "JSON": "JSON",
+      "Later": "Nicht jetzt",
+      "SessionValue": "Session {session}",
+      "Events": "Einträge: {count}",
+      "DurationShort": "< 1 Min.",
+      "DurationHours": "{hours} Std. {minutes} Min.",
+      "DurationMinutes": "{minutes} Min.",
+      "ListTitle": "Session-Logs",
+      "ListHint": "Aufnahmen am Speicherort der GM-Daten, neueste zuerst. Eine Aufnahme, die innerhalb von fünf Minuten nach dem Beenden wieder gestartet wird, geht in derselben Datei weiter.",
+      "ListEmpty": "Noch keine Aufnahmen.",
+      "ListError": "Die Aufnahmen konnten nicht aufgelistet werden: {error}",
+      "Running": "läuft",
+      "Unreadable": "Diese Aufnahme lässt sich nicht lesen.",
+      "Menu": {
+        "Name": "Session-Logs",
+        "Label": "Aufnahmen",
+        "Hint": "Die Aufnahmen des Session-Logs auflisten und herunterladen."
+      },
+      "Markdown": {
+        "Label": "Markdown",
+        "Title": "Aufnahme – {date}",
+        "TitleSession": "Session {session} – {date}",
+        "Recorded": "Aufgenommen {from}–{to} ({duration})",
+        "Scene": "Szene: {name}",
+        "Stage": "Stage: {name}",
+        "NoStage": "Stage: keine",
+        "Cards": "Cards: {cards}",
+        "Dialog": "Dialog „{name}“: {cards}",
+        "NoCards": "keine",
+        "Speaking": "spricht",
+        "Paused": "Aufnahme angehalten",
+        "Resumed": "Aufnahme fortgesetzt",
+        "Ended": "Aufnahme beendet",
+        "Anonymous": "anonym"
+      }
+    },
     "Keybindings": {
+      "toggleStageBrowser": {
+        "Name": "Stage-Browser öffnen / schließen",
+        "Hint": "Wie sein Knopf in der Stagecraft-Steuerleiste."
+      },
+      "toggleCardBrowser": {
+        "Name": "Card-Browser öffnen / schließen",
+        "Hint": "Wie sein Knopf in der Stagecraft-Steuerleiste."
+      },
+      "toggleSessionStrip": {
+        "Name": "Session-Leiste öffnen / schließen",
+        "Hint": "Wie ihr Knopf in der Stagecraft-Steuerleiste."
+      },
+      "quickSearch": {
+        "Name": "Schnellsuche öffnen",
+        "Hint": "Wie ihr Knopf in der Stagecraft-Steuerleiste: findet Stages, Cards und Dialoge."
+      },
       "EndDialog": {
         "Name": "Dialog beenden",
         "Hint": "Die Besetzung leeren: Alle Cards verschwinden, auch die verdeckten."
@@ -477,17 +667,17 @@
       "Menu": {
         "Name": "Tags exportieren / importieren",
         "Label": "Tags exportieren / importieren",
-        "Hint": "Alle Tags als JSON-Datei sichern, extern bearbeiten und wieder einlesen, auch für Massenänderungen oder den Eagle-Import."
+        "Hint": "Tags pro Kachel als JSON-Datei exportieren, außerhalb von Foundry ergänzen und wieder einlesen; auch für den Eagle-Import."
       },
       "Title": "Stagecraft – Tags exportieren / importieren",
       "Export": "Exportieren",
-      "ExportHint": "{count} Dateien haben Tags. Der Export enthält Pfad und Tags jeder Datei.",
+      "ExportHint": "Ein Eintrag pro Kachel mit ihrem Namen, zum Ergänzen außerhalb von Foundry. Tragen einzelne Varianten mehr Tags als die ganze Kachel, stehen diese unter „variants“.",
       "ExportButton": "Als JSON herunterladen",
       "Import": "Importieren",
-      "NoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage-Browsers „Neu einlesen“ wählen; der Import ordnet die Einträge den eingelesenen Dateien zu.",
-      "ImportHint": "Zugeordnet wird über den Pfad, sonst über den eindeutigen Dateinamen. Vor dem Übernehmen zeigt eine Vorschau alle Änderungen; erst „Übernehmen“ speichert.",
+      "NoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage- oder Card-Browsers „Neu einlesen“ wählen; der Import ordnet die Einträge den eingelesenen Bildern zu.",
+      "ImportHint": "Zugeordnet wird über den Namen der Kachel, bei älteren Dateien (Version 1) über den Pfad, sonst über den eindeutigen Dateinamen. Leere Einträge ändern nichts. Vor dem Übernehmen zeigt eine Vorschau alle Änderungen; erst „Übernehmen“ speichert.",
       "Mode": "Vorhandene Tags",
-      "ModeReplace": "Ersetzen: Die Datei hat danach genau die importierten Tags",
+      "ModeReplace": "Ersetzen: Danach gelten genau die importierten Tags",
       "ModeMerge": "Ergänzen: Importierte Tags kommen hinzu, nichts wird entfernt",
       "File": "Datei (JSON)",
       "Preview": "Vorschau für {file}",
@@ -504,7 +694,8 @@
       "Applied": "Tags von {count} Dateien übernommen.",
       "Reason": {
         "NotFound": "Keine Datei mit diesem Pfad oder Namen im Index",
-        "Ambiguous": "Dateiname kommt mehrfach vor; bitte mit Pfad angeben"
+        "Ambiguous": "Dateiname kommt mehrfach vor; bitte mit Pfad angeben",
+        "NoTile": "Keine Kachel mit diesem Namen"
       },
       "Error": {
         "TooLarge": "Die Datei ist größer als 5 MB.",
@@ -517,8 +708,27 @@
         "InvalidKey": "Ungültiger oder zu langer Pfad; Eintrag übersprungen.",
         "TagsNotAnArray": "Tags sind keine Liste; Eintrag übersprungen.",
         "TooManyTags": "Zu viele Tags; Eintrag übersprungen.",
-        "InvalidTagsDropped": "Ungültige Tags wurden weggelassen."
-      }
+        "InvalidTagsDropped": "Ungültige Tags wurden weggelassen.",
+        "NoSections": "Die Datei enthält weder „stages“ noch „cards“.",
+        "SectionNotAnObject": "„stages“ oder „cards“ ist kein Objekt.",
+        "InvalidName": "Ungültiger oder zu langer Name; Eintrag übersprungen.",
+        "InvalidEntry": "Weder Liste noch Objekt mit „tags“; Eintrag übersprungen.",
+        "InvalidVariants": "„variants“ ist ungültig; übersprungen.",
+        "UnknownVariant": "Diese Variante gibt es nicht; ihre Tags wurden weggelassen."
+      },
+      "ExportNoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage- oder Card-Browsers „Neu einlesen“ wählen.",
+      "Counts": "{kind}: {total} Kacheln, davon {untagged} ohne Tags",
+      "NotRead": "{kind}: nicht eingelesen",
+      "Kind": {
+        "stages": "Stage",
+        "cards": "Card"
+      },
+      "Scope": "Umfang",
+      "ScopeAll": "Alle Kacheln",
+      "ScopeUntagged": "Nur Kacheln ohne Tags",
+      "ChangedTiles": "{count} Kacheln ändern sich ({files} Dateien)",
+      "UnchangedTiles": "{count} Kacheln bleiben gleich",
+      "Fresh": "neu"
     },
     "History": {
       "Label": "Zuletzt gezeigt",
@@ -526,6 +736,137 @@
       "RestoreHint": "Klick: wieder zeigen",
       "LoadHint": "Klick: in den Entwurf laden",
       "Unknown": "Diesen Eintrag gibt es nicht mehr."
+    },
+    "GMData": {
+      "Kind": {
+        "tags": "Tags",
+        "recent": "Zuletzt gezeigt",
+        "lights": "Licht-Presets",
+        "dialogs": "Dialoge",
+        "stage-names": "Stage-Namen",
+        "session-log": "Session-Log",
+        "unknown-names": "Unbekannte Namen"
+      },
+      "ReadOnly": "{kind} lässt sich nicht ändern: Die Datei konnte nicht gelesen werden ({reason}).",
+      "Reason": {
+        "size": "Datei zu groß",
+        "json": "kein gültiges JSON",
+        "format": "keine Stagecraft-Datei",
+        "kind": "Datei einer anderen Art",
+        "world": "Datei einer anderen Welt",
+        "version": "Datei einer neueren Stagecraft-Version",
+        "missing": "Datei gelistet, aber nicht gefunden",
+        "moveMismatch": "die übernommenen Daten stimmten beim Zurücklesen nicht überein"
+      },
+      "Pending": {
+        "Title": "Ungespeicherte Änderungen",
+        "Content": "{count} Änderungen an {kind} vom {date} wurden nicht gespeichert, und die Datei hat sich seither geändert. Trotzdem darauf speichern?",
+        "Save": "Speichern",
+        "Discard": "Verwerfen"
+      },
+      "State": {
+        "loading": "GM-Daten werden geladen",
+        "saved": "GM-Daten gespeichert",
+        "pending": "GM-Daten: Änderungen werden gespeichert",
+        "error": "GM-Daten nicht gespeichert"
+      },
+      "Detail": {
+        "loading": "{kind}: lädt",
+        "pending": "{kind}: {count} ausstehend",
+        "failed": "{kind}: Speichern fehlgeschlagen ({count}×), neuer Versuch folgt",
+        "locked": "{kind}: nur lesbar ({reason})"
+      },
+      "Click": {
+        "error": "Klicken versucht es erneut."
+      },
+      "Announce": {
+        "error": "Die GM-Daten konnten nicht gespeichert werden.",
+        "saved": "Die GM-Daten sind wieder gespeichert."
+      },
+      "Move": {
+        "Title": "Neuer Ordner für GM-Daten",
+        "Content": "In {folder} liegen für diese Welt noch keine GM-Daten zu: {kinds}. Die bisherigen Daten dorthin kopieren? Die Dateien am alten Ort bleiben.",
+        "Copy": "Kopieren",
+        "Skip": "Nicht kopieren"
+      },
+      "Backups": {
+        "Title": "Sicherungen der GM-Daten",
+        "Menu": {
+          "Name": "Sicherungen der GM-Daten",
+          "Label": "Sicherungen",
+          "Hint": "Wo die GM-Daten liegen, ob sie gespeichert sind, und ihre Sicherungen: fünf je Art, angelegt beim ersten Speichern einer Sitzung."
+        },
+        "Location": "Ort",
+        "State": "Zustand",
+        "Hint": "Wiederherstellen ersetzt die jetzigen Daten dieser Art und speichert sie; der jetzige Stand kommt in die Sicherungen.",
+        "Reading": "Sicherungen werden gelesen …",
+        "None": "Noch keine Sicherungen. Sie entstehen beim ersten Speichern jeder Sitzung.",
+        "Caption": "Sicherungen der GM-Daten",
+        "Kind": "Art",
+        "Date": "Gesichert am",
+        "Revision": "Revision",
+        "Action": "Aktion",
+        "Restore": "Wiederherstellen",
+        "RestoreRow": "Wiederherstellen: {kind} vom {date}",
+        "RestoreTitle": "Sicherung wiederherstellen",
+        "RestoreConfirm": "Die jetzigen {kind} durch die Sicherung vom {date} ersetzen?",
+        "Restored": "{kind} aus der Sicherung vom {date} wiederhergestellt.",
+        "Unreadable": "Die Sicherung konnte nicht gelesen werden."
+      }
+    },
+    "NameTags": {
+      "Menu": {
+        "Name": "Namensplaketten",
+        "Label": "Namensplaketten bearbeiten",
+        "Hint": "Die Plaketten über dem Namensschild anonymer Cards, je Seitenverhältnis der Cards."
+      },
+      "Title": "Namensplaketten",
+      "Hint": "Eine Namensplakette ist ein Bild (etwa ein Schild mit „Unbekannt“), das über das Namensschild einer Card gelegt wird, deren Namen die Spieler nicht kennen. Jedes Profil gilt für Cards eines Seitenverhältnisses; es gilt das erste, das passt.",
+      "Disabled": "Anonyme Cards sind in den Moduleinstellungen ausgeschaltet; bis dahin werden die Plaketten nicht verwendet.",
+      "Profiles": "Profile",
+      "Empty": "Noch keine Namensplakette.",
+      "Unnamed": "Namensplakette {number}",
+      "Add": "Hinzufügen",
+      "Remove": "Entfernen",
+      "MoveUp": "Nach oben",
+      "MoveDown": "Nach unten",
+      "OrderHint": "Passen mehrere Profile zu einer Card, gilt das obere.",
+      "Name": "Name",
+      "Image": "Bild",
+      "Aspect": "Seitenverhältnis",
+      "AspectWidth": "Seitenverhältnis: Breite",
+      "AspectHeight": "Seitenverhältnis: Höhe",
+      "Tolerance": "Toleranz in Prozent",
+      "AspectHint": "Für Cards mit diesem Verhältnis von Breite zu Höhe, etwa 2 : 3, innerhalb der Toleranz.",
+      "Position": "Platz auf der Card (Prozent)",
+      "Rect": {
+        "x": "Links",
+        "y": "Oben",
+        "w": "Breite",
+        "h": "Höhe"
+      },
+      "Sample": "Beispiel-Card",
+      "SampleNone": "Noch keine Cards im Index: Im Card-Browser neu einlesen, um die Plakette über einer Card zu platzieren.",
+      "SampleMismatch": "Diese Card hat ein anderes Seitenverhältnis: Das Profil würde für sie nicht verwendet.",
+      "DragHint": "Ziehen zum Verschieben, an der Ecke ziehen zum Ändern der Größe",
+      "Find": "Position finden",
+      "FindHint": "Sucht die Stelle auf der Beispiel-Card, an der die Plakette am besten zum Namensschild der Card passt.",
+      "Finding": "Suche …",
+      "Found": "Gefunden (Abweichung {error}).",
+      "FoundUncertain": "Beste Stelle gesetzt, aber unsicher (Abweichung {error}): Platz bitte prüfen.",
+      "NotFound": "Die Plakette ist größer als die Card.",
+      "Unreadable": "Die Bilder konnten nicht gelesen werden.",
+      "ImageMissing": "Wähle für jede Namensplakette ein Bild.",
+      "Save": "Speichern",
+      "Saved": "Namensplaketten gespeichert.",
+      "Unknown": "Name unbekannt",
+      "ShowName": "Namen zeigen",
+      "HideName": "Namen verbergen",
+      "Filter": "Nur unbekannte Namen",
+      "Unfit": "Keine Namensplakette passt zu {names}: verdeckt in die Besetzung gelegt, damit die Spieler den Namen nicht sehen."
+    },
+    "CardLayer": {
+      "HideCard": "Card verbergen"
     }
   }
 }

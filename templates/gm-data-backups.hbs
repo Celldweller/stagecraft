@@ -1,0 +1,42 @@
+<div class="gm-data-backups-body">
+  <dl class="gm-data-backups-status">
+    <dt>{{localize "STAGECRAFT.GMData.Backups.Location"}}</dt>
+    <dd>{{#if location}}<code>{{location.source}}: {{location.folder}}</code>{{else}}–{{/if}}</dd>
+    <dt>{{localize "STAGECRAFT.GMData.Backups.State"}}</dt>
+    <dd data-role="state">{{stateLabel}}</dd>
+  </dl>
+
+  <p class="gm-data-backups-hint">{{localize "STAGECRAFT.GMData.Backups.Hint"}}</p>
+
+  {{#if reading}}
+  <p class="gm-data-backups-note" role="status">{{localize "STAGECRAFT.GMData.Backups.Reading"}}</p>
+  {{else if backups.length}}
+  <table class="gm-data-backups-table">
+    <caption class="stagecraft-visually-hidden">{{localize "STAGECRAFT.GMData.Backups.Caption"}}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{{localize "STAGECRAFT.GMData.Backups.Kind"}}</th>
+        <th scope="col">{{localize "STAGECRAFT.GMData.Backups.Date"}}</th>
+        <th scope="col">{{localize "STAGECRAFT.GMData.Backups.Revision"}}</th>
+        <th scope="col"><span class="stagecraft-visually-hidden">{{localize "STAGECRAFT.GMData.Backups.Action"}}</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each backups}}
+      <tr>
+        <td>{{kind}}</td>
+        <td>{{date}}</td>
+        <td>{{revision}}</td>
+        <td>
+          <button type="button" data-action="restoreBackup" data-index="{{index}}" aria-label="{{restoreLabel}}">
+            <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> {{localize "STAGECRAFT.GMData.Backups.Restore"}}
+          </button>
+        </td>
+      </tr>
+      {{/each}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="gm-data-backups-note">{{localize "STAGECRAFT.GMData.Backups.None"}}</p>
+  {{/if}}
+</div>

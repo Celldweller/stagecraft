@@ -1,0 +1,122 @@
+{{!-- Name tag profiles: the list on the left, the profile on the right with a preview over a sample card. --}}
+<div class="name-tags-body">
+  <p class="name-tags-note">{{localize "STAGECRAFT.NameTags.Hint"}}</p>
+  {{#unless enabled}}
+  <p class="name-tags-warning">{{localize "STAGECRAFT.NameTags.Disabled"}}</p>
+  {{/unless}}
+  <div class="name-tags-layout">
+    <section class="name-tags-list" aria-labelledby="stagecraft-name-tags-list-heading">
+      <h3 id="stagecraft-name-tags-list-heading">{{localize "STAGECRAFT.NameTags.Profiles"}}</h3>
+      {{#if tags.length}}
+      <ul>
+        {{#each tags}}
+        <li>
+          <button type="button" data-action="selectTag" data-index="{{index}}"
+                  aria-pressed="{{#if selected}}true{{else}}false{{/if}}">
+            <span class="name-tags-list-name">{{label}}</span>
+            <span class="name-tags-list-aspect">{{aspect}}</span>
+          </button>
+        </li>
+        {{/each}}
+      </ul>
+      {{else}}
+      <p class="name-tags-note">{{localize "STAGECRAFT.NameTags.Empty"}}</p>
+      {{/if}}
+      <div class="name-tags-list-actions">
+        <button type="button" data-action="addTag">
+          <i class="fa-solid fa-plus" aria-hidden="true"></i> {{localize "STAGECRAFT.NameTags.Add"}}
+        </button>
+        {{#if tag}}
+        <button type="button" data-action="moveTag" data-direction="-1" {{#if first}}disabled{{/if}}
+                aria-label="{{localize "STAGECRAFT.NameTags.MoveUp"}}" data-tooltip-text="{{localize "STAGECRAFT.NameTags.MoveUp"}}">
+          <i class="fa-solid fa-arrow-up" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-action="moveTag" data-direction="1" {{#if last}}disabled{{/if}}
+                aria-label="{{localize "STAGECRAFT.NameTags.MoveDown"}}" data-tooltip-text="{{localize "STAGECRAFT.NameTags.MoveDown"}}">
+          <i class="fa-solid fa-arrow-down" aria-hidden="true"></i>
+        </button>
+        <button type="button" data-action="removeTag"
+                aria-label="{{localize "STAGECRAFT.NameTags.Remove"}}" data-tooltip-text="{{localize "STAGECRAFT.NameTags.Remove"}}">
+          <i class="fa-solid fa-trash" aria-hidden="true"></i>
+        </button>
+        {{/if}}
+      </div>
+      <p class="name-tags-note">{{localize "STAGECRAFT.NameTags.OrderHint"}}</p>
+    </section>
+
+    {{#if tag}}
+    <section class="name-tags-editor" aria-label="{{tagLabel}}">
+      <div class="form-group">
+        <label for="stagecraft-name-tag-name">{{localize "STAGECRAFT.NameTags.Name"}}</label>
+        <div class="form-fields">
+          <input type="text" id="stagecraft-name-tag-name" data-field="name" value="{{tag.name}}">
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="stagecraft-name-tag-image">{{localize "STAGECRAFT.NameTags.Image"}}</label>
+        <div class="form-fields">
+          <file-picker id="stagecraft-name-tag-image" type="image" data-field="image" value="{{tag.image}}"></file-picker>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="stagecraft-name-tag-aspect-w">{{localize "STAGECRAFT.NameTags.Aspect"}}</label>
+        <div class="form-fields">
+          <input type="number" id="stagecraft-name-tag-aspect-w" data-field="aspect.w" value="{{tag.aspect.w}}"
+                 min="0.01" step="any" aria-label="{{localize "STAGECRAFT.NameTags.AspectWidth"}}">
+          <span aria-hidden="true">:</span>
+          <input type="number" data-field="aspect.h" value="{{tag.aspect.h}}" min="0.01" step="any"
+                 aria-label="{{localize "STAGECRAFT.NameTags.AspectHeight"}}">
+          <label class="name-tags-inline" for="stagecraft-name-tag-tolerance">±</label>
+          <input type="number" id="stagecraft-name-tag-tolerance" data-field="tolerance" value="{{tag.tolerance}}"
+                 min="0" max="20" step="0.5" aria-label="{{localize "STAGECRAFT.NameTags.Tolerance"}}">
+          <span aria-hidden="true">%</span>
+        </div>
+        <p class="hint">{{localize "STAGECRAFT.NameTags.AspectHint"}}</p>
+      </div>
+      <fieldset class="name-tags-rect">
+        <legend>{{localize "STAGECRAFT.NameTags.Position"}}</legend>
+        {{#each rectFields}}
+        <label>
+          <span>{{label}}</span>
+          <input type="number" data-field="rect.{{key}}" value="{{value}}" min="0" max="100" step="0.01">
+          <span aria-hidden="true">%</span>
+        </label>
+        {{/each}}
+      </fieldset>
+      <div class="form-group">
+        <label for="stagecraft-name-tag-sample">{{localize "STAGECRAFT.NameTags.Sample"}}</label>
+        <div class="form-fields">
+          <select name="sample" id="stagecraft-name-tag-sample">
+            {{#each samples}}
+            <option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+            {{/each}}
+          </select>
+        </div>
+      </div>
+      {{#if sampleSrc}}
+      <p class="name-tags-warning" data-role="sample-note" hidden>{{localize "STAGECRAFT.NameTags.SampleMismatch"}}</p>
+      {{!-- The name tag over the sample card: drag it, or its corner to resize it. --}}
+      <div class="name-tags-preview">
+        <div class="name-tags-card">
+          <img src="{{sampleSrc}}" alt="">
+          <div class="name-tags-plate" style="left: {{tag.rect.x}}%; top: {{tag.rect.y}}%; width: {{tag.rect.w}}%; height: {{tag.rect.h}}%"
+               data-tooltip-text="{{localize "STAGECRAFT.NameTags.DragHint"}}">
+            {{#if tag.image}}<img src="{{tag.image}}" alt="">{{/if}}
+            <span class="name-tags-handle" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+      <div class="name-tags-find">
+        <button type="button" data-action="findPosition" {{#unless tag.image}}disabled{{/unless}}>
+          <i class="fa-solid fa-crosshairs" aria-hidden="true"></i> {{localize "STAGECRAFT.NameTags.Find"}}
+        </button>
+        <span data-role="find-status" role="status"></span>
+      </div>
+      <p class="name-tags-note">{{localize "STAGECRAFT.NameTags.FindHint"}}</p>
+      {{else}}
+      <p class="name-tags-note">{{localize "STAGECRAFT.NameTags.SampleNone"}}</p>
+      {{/if}}
+    </section>
+    {{/if}}
+  </div>
+</div>

@@ -1,0 +1,8 @@
+{{!-- Dialogs and cards of the session as two tabs. A click or the arrow keys, Home and End choose one; only the
+      panel is built again, so the tab keeps its focus (SessionStrip#chooseTab). --}}
+<div class="session-strip-tabs" role="tablist" aria-label="{{tabsLabel}}"{{#unless session}} hidden{{/unless}}>
+  {{#each tabs}}
+  <button type="button" role="tab" id="{{../idPrefix}}-tab-{{id}}" data-action="chooseTab" data-tab="{{id}}"
+          aria-selected="{{#if selected}}true{{else}}false{{/if}}" tabindex="{{#if selected}}0{{else}}-1{{/if}}">{{label}}</button>
+  {{/each}}
+</div>

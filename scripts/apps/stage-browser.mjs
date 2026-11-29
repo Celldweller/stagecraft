@@ -16,15 +16,16 @@ import { DISMISSED_HOOK, getTagReview } from "../tag-review.mjs";
 import { StageSceneConfig } from "./stage-scene-config.mjs";
 import {
   STAGE_NAMES_HOOK, STAGE_SCENE_HOOK, STAGE_SWITCH_HOOK, currentEntry, getCurrentStage, getStageColors,
-  getStageNames, getLockViewConflicts, getStageScene, getStageSrc, getSwitchingPath, setStageColors, setStageName,
+  getStageNames, getLockViewConflicts, getStageScene, getSwitchingPath, setStageColors, setStageName,
   switchStage
 } from "../stage-scene.mjs";
 import { PRESET_HOOK, getLightPresets, hasUnsavedPreset, presetKey } from "../light-presets.mjs";
-import { confirmLights, saveStagePreset } from "./stage-prompts.mjs";
+import { askEndDialog, confirmLights, saveStagePreset } from "./stage-prompts.mjs";
 import { variantKey } from "../lib/stage.mjs";
 import { CARD_POSITIONS } from "../lib/cards.mjs";
-import { getCardPositions, getShownCards, setCardPosition } from "../card-layer.mjs";
-import { getSetting } from "../settings.mjs";
+import { getCardPositions, setCardPosition } from "../card-layer.mjs";
+import { getSetting, setSetting } from "../settings.mjs";
+import { STAGE_TRANSITIONS, normalizeStageTransition } from "../lib/stage-transitions.mjs";
 import { EAGER_TILES, MediaBrowser, tagLabel, tileVariants } from "./media-browser.mjs";
 
 const { DialogV2 } = foundry.applications.api;
@@ -63,6 +64,7 @@ export class StageBrowser extends MediaBrowser {
       renameSelection: StageBrowser.#onRenameSelection,
       activateStageScene: StageBrowser.#onActivateStageScene,
       savePreset: StageBrowser.#onSavePreset,
+      setStageTransition: StageBrowser.#onSetStageTransition,
       closeNotice: StageBrowser.#onCloseNotice
     }
   };
@@ -120,7 +122,12 @@ export class StageBrowser extends MediaBrowser {
     const context = await super._prepareContext(options);
     return Object.assign(context, {
       notice: this.#notice ? this.#noticeText() : null,
-      stageNotice: this.#stageNotice()
+      stageNotice: this.#stageNotice(),
+      transitionPicker: {
+        label: game.i18n.localize("STAGECRAFT.Settings.StageTransition.Name"),
+        options: STAGE_TRANSITIONS.map(value => ({value,
+          label: game.i18n.localize(`STAGECRAFT.Settings.StageTransition.${value}`)}))
+      }
     });
   }
 
@@ -149,7 +156,8 @@ export class StageBrowser extends MediaBrowser {
         this.#markPresets();
       }],
       [STAGE_NAMES_HOOK, () => this.#applyStageNames()],
-      [STAGE_SWITCH_HOOK, path => this.#showSwitching(path)]
+      [STAGE_SWITCH_HOOK, path => this.#showSwitching(path)],
+      [`${MODULE_ID}.stageTransitionUpdated`, () => this.#markTransition()]
     ];
   }
 
@@ -164,7 +172,46 @@ export class StageBrowser extends MediaBrowser {
   /** @inheritDoc */
   async _onRender(context, options) {
     await super._onRender(context, options);
-    if ( options.parts.includes("header") ) this.#markLights();
+    if ( options.parts.includes("header") ) {
+      this.#markLights();
+      this.#markTransition();
+    }
+  }
+
+  /**
+   * The transition picker: the transition in force is checked and named in the button's tooltip. DOM only, so a
+   * change (here, in the module settings or by another GM) does not re-render the header.
+   */
+  #markTransition() {
+    // Not `this.rendered`: that is false while any part re-renders, and these DOM updates must still run.
+    if ( !this.element?.isConnected ) return;
+    const toggle = this.element.querySelector(".stage-transition-toggle");
+    const menu = this.element.querySelector(".stage-transition-menu");
+    if ( !toggle || !menu ) return;
+    const transition = normalizeStageTransition(getSetting("stageTransition"));
+    toggle.dataset.tooltipText = game.i18n.format("STAGECRAFT.Browser.TransitionCurrent",
+      {transition: game.i18n.localize(`STAGECRAFT.Settings.StageTransition.${transition}`)});
+    for ( const button of menu.querySelectorAll("[data-action=setStageTransition]") ) {
+      button.setAttribute("aria-pressed", String(button.dataset.transition === transition));
+    }
+  }
+
+  /**
+   * A transition in the picker: becomes the world setting, the same as in the module settings.
+   * @this {StageBrowser}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onSetStageTransition(event, target) {
+    const transition = target.dataset.transition;
+    if ( !STAGE_TRANSITIONS.includes(transition) ) return;
+    const menu = target.closest("[popover]");
+    if ( menu ) this._closePopover(menu, event);
+    try {
+      await setSetting("stageTransition", transition);
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
   }
 
   /** @override */
@@ -228,33 +275,6 @@ export class StageBrowser extends MediaBrowser {
         else button.removeAttribute("aria-description");
       }
     }
-  }
-
-  /**
-   * Before a switch, with the setting "cardsOnStageSwitch" on "ask" and cards shown: end the dialog (hide the
-   * cards) with the switch, keep the cards, or stay.
-   * @param {string} path  The image to switch to.
-   * @returns {Promise<boolean|null|undefined>}  Whether to end the dialog; null: do not switch; undefined: the
-   *   setting decides (switchStage).
-   */
-  async #askEndDialog(path) {
-    if ( getSetting("cardsOnStageSwitch") !== "ask" ) return undefined;
-    const count = getShownCards().cards.length;
-    if ( !count || (getStageSrc() === path) ) return false;
-    const choice = await DialogV2.wait({
-      window: {title: "STAGECRAFT.CardsOnStageSwitch.Title", icon: "fa-solid fa-comment-slash"},
-      classes: [MODULE_ID, "stage-end-dialog"],
-      position: {width: 460},
-      content: `<p>${foundry.utils.escapeHTML(game.i18n.format("STAGECRAFT.CardsOnStageSwitch.Text", {count}))}</p>`,
-      buttons: [
-        {action: "end", label: "STAGECRAFT.CardsOnStageSwitch.End", icon: "fa-solid fa-comment-slash", default: true},
-        {action: "keep", label: "STAGECRAFT.CardsOnStageSwitch.Keep", icon: "fa-solid fa-address-card"},
-        {action: "cancel", label: "STAGECRAFT.Lights.Cancel", icon: "fa-solid fa-xmark"}
-      ],
-      rejectClose: false
-    });
-    if ( (choice === "end") || (choice === "keep") ) return choice === "end";
-    return null;
   }
 
   /**
@@ -539,7 +559,7 @@ export class StageBrowser extends MediaBrowser {
     if ( !path ) return;
     try {
       if ( !(await confirmLights(path)) ) return;
-      const endDialog = await this.#askEndDialog(path);
+      const endDialog = await askEndDialog(path);
       if ( endDialog === null ) return;
       await switchStage(path, {endDialog}); // Accepts only paths from the index.
     } catch ( err ) {

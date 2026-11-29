@@ -14,10 +14,11 @@
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting, setSetting } from "./settings.mjs";
+import { changeGMData, getGMData, whenGMDataReady } from "./gm-data.mjs";
 import { getStageIndex } from "./media-index.mjs";
 import {
   DEFAULT_BAR_COLOR, PRELOAD_TIMEOUT_MS, SOCKET_EVENT, barColor, edgeColor, imageSize, normalizeHexColor,
-  normalizeStageName, sanitizeStageColors, sanitizeStageNames, stageUpdateData, validateStageMessage, variantKey
+  normalizeStageName, sanitizeStageColors, stageUpdateData, validateStageMessage, variantKey
 } from "./lib/stage.mjs";
 import { LOCK_VIEW_ID, lockViewConflicts } from "./lib/lock-view.mjs";
 import { presetFor } from "./light-presets.mjs";
@@ -30,9 +31,6 @@ export const STAGE_SWITCH_HOOK = `${MODULE_ID}.stageSwitching`;
 
 /** Hook fired after the stage names changed (any GM). */
 export const STAGE_NAMES_HOOK = `${MODULE_ID}.stageNamesUpdated`;
-
-/** @type {Record<string, string>|null}  Sanitised copy of the stage names; null until first read. */
-let namesCache = null;
 
 /** @type {Record<string, string>|null}  Sanitised copy of the bar colour overrides; null until first read. */
 let colorsCache = null;
@@ -145,8 +143,7 @@ export async function resetLockView() {
 
 /** @returns {Record<string, string>}  Stage names by location key. Do not modify; use `setStageName`. */
 export function getStageNames() {
-  namesCache ??= sanitizeStageNames(getSetting("stageNames"));
-  return namesCache;
+  return getGMData("stage-names").names;
 }
 
 /**
@@ -170,12 +167,9 @@ export async function setStageName(locationKeys, value) {
   const keys = [locationKeys].flat().filter(k => typeof k === "string" && k);
   if ( !keys.length ) return;
   const name = normalizeStageName(value);
-  const next = Object.assign(Object.create(null), getStageNames());
-  for ( const key of keys ) {
-    if ( name ) next[key] = name;
-    else delete next[key];
-  }
-  await setSetting("stageNames", next);
+  const changes = Object.create(null);
+  for ( const key of keys ) changes[key] = name ?? null;
+  await changeGMData("stage-names", [{op: "names", changes}]);
   const scene = getStageScene();
   if ( scene && keys.includes(getCurrentStage()?.locationKey) ) {
     await scene.update({navName: name ?? game.i18n.localize("STAGECRAFT.Stage.DefaultNavName")});
@@ -244,7 +238,6 @@ export function currentEntry() {
 
 /** Setting onChange: drop the cache and tell the UI. */
 export function onStageNamesChanged() {
-  namesCache = null;
   Hooks.callAll(STAGE_NAMES_HOOK);
 }
 
@@ -363,6 +356,8 @@ function preloadForPlayers(scene, src) {
  */
 export async function switchStage(path, {endDialog}={}) {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
+  // Light presets and stage names come from the GM data files: right after the start they may still be loading.
+  await Promise.all([whenGMDataReady("lights"), whenGMDataReady("stage-names")]);
   const entry = getStageIndex()?.entries.find(e => e.path === path);
   if ( !entry ) throw new Error(game.i18n.localize("STAGECRAFT.Stage.Errors.NotIndexed"));
   const scene = getStageScene();

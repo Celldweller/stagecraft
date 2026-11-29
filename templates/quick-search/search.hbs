@@ -1,0 +1,12 @@
+{{!-- The field of the quick search. It keeps the focus; ↑↓ choose a result, which becomes its active descendant
+      (QuickSearch#choose). The close button is for the pointer (the keyboard has Esc), so it takes no focus. The status tells assistive technology how many results there are; it stays in this part,
+      which typing does not render again, so its changes are announced. --}}
+<div class="quick-search-field">
+  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+  <input type="text" data-role="query" role="combobox" aria-label="{{label}}" aria-autocomplete="list"
+         aria-expanded="false" aria-controls="{{idPrefix}}-results" placeholder="{{placeholder}}" value="{{query}}"
+         autocomplete="off" spellcheck="false" enterkeyhint="go" autofocus>
+  <span class="quick-search-status" data-role="status" role="status"></span>
+  <button type="button" class="quick-search-close icon fa-solid fa-xmark" data-action="close" aria-label="{{closeLabel}}"
+          tabindex="-1"></button>
+</div>

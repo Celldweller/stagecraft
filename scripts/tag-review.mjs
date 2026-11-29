@@ -5,16 +5,13 @@
  * index, stored tags and dismissed list, so the stage browser can ask for the counts on every render.
  */
 import { MODULE_ID } from "./constants.mjs";
-import { getSetting, setSetting } from "./settings.mjs";
+import { changeGMData, getGMData } from "./gm-data.mjs";
 import { cardIndex, stageIndex } from "./media-index.mjs";
 import { getTagMap } from "./tag-store.mjs";
-import { findOrphans, pendingSuggestions, sanitizeDismissed } from "./lib/tag-review.mjs";
+import { findOrphans, pendingSuggestions } from "./lib/tag-review.mjs";
 
 /** Hook fired after the dismissed list changed (any GM). */
 export const DISMISSED_HOOK = `${MODULE_ID}.dismissedSuggestionsUpdated`;
-
-/** @type {string[]|null} */
-let dismissedCache = null;
 
 /** @type {{stages: object, cards: object|null, tagMap: object, dismissed: string[], review: TagReview}|null} */
 let memo = null;
@@ -29,30 +26,28 @@ let memo = null;
  *   would otherwise look orphaned.
  */
 
-/** @returns {string[]}  Dismissed tags, cleaned. */
+/** @returns {string[]}  Dismissed tags, cleaned (part of the GM data file "tags"). */
 export function getDismissed() {
-  dismissedCache ??= sanitizeDismissed(getSetting("dismissedSuggestions"));
-  return dismissedCache;
+  return getGMData("tags").dismissed;
 }
 
 /**
- * Dismiss suggested tags for good. GM only (world setting).
+ * Dismiss suggested tags for good. GM only.
  * @param {string[]} tags
  */
 export async function dismissSuggestions(tags) {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
-  await setSetting("dismissedSuggestions", sanitizeDismissed([...getDismissed(), ...tags]));
+  await changeGMData("tags", [{op: "dismiss", tags}]);
 }
 
 /** Forget all dismissed suggestions. GM only. */
 export async function clearDismissed() {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
-  await setSetting("dismissedSuggestions", []);
+  await changeGMData("tags", [{op: "clearDismissed"}]);
 }
 
-/** Setting onChange: drop the cache and tell the UI. */
+/** The dismissed list may have changed: tell the UI. */
 export function onDismissedChanged() {
-  dismissedCache = null;
   Hooks.callAll(DISMISSED_HOOK);
 }
 

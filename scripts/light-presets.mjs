@@ -8,11 +8,10 @@
  * stage-scene.mjs (which imports this one).
  */
 import { MODULE_ID } from "./constants.mjs";
-import { getSetting, setSetting } from "./settings.mjs";
+import { changeGMData, getGMData } from "./gm-data.mjs";
 import { variantKey } from "./lib/stage.mjs";
 import {
-  MAX_PRESET_LIGHTS, MAX_PRESET_WALLS, fromPresetLight, fromPresetWall, sameItems, sanitizeLightPresets,
-  toPresetLight, toPresetWall
+  MAX_PRESET_LIGHTS, MAX_PRESET_WALLS, fromPresetLight, fromPresetWall, sameItems, toPresetLight, toPresetWall
 } from "./lib/lights.mjs";
 
 /** Hook fired when the lights or walls of the stage scene or the stored presets changed. */
@@ -30,16 +29,12 @@ const KINDS = Object.freeze({
     toPreset: toPresetWall, fromPreset: fromPresetWall}
 });
 
-/** @type {Record<string, import("./lib/lights.mjs").Preset>|null}  Sanitised presets; null until first read. */
-let presetsCache = null;
-
 /** @type {Record<string, object>}  A document of each kind with Foundry's defaults, to leave them out. */
 const defaults = {};
 
 /** @returns {Record<string, import("./lib/lights.mjs").Preset>}  Presets by variant key. Do not modify. */
 export function getLightPresets() {
-  presetsCache ??= sanitizeLightPresets(getSetting("lightPresets"));
-  return presetsCache;
+  return getGMData("lights").presets;
 }
 
 /**
@@ -153,18 +148,14 @@ export async function savePreset(scene, entry) {
     walls: current.walls.map(w => KINDS.walls.toPreset(w, frame))
   };
   const key = presetKey(entry);
-  const next = Object.assign(Object.create(null), getLightPresets());
-  if ( preset.lights.length || preset.walls.length ) next[key] = preset;
-  else if ( key in next ) delete next[key];
-  else return {lights: 0, walls: 0};
-  await setSetting("lightPresets", next);
-  presetsCache = null;
+  const keep = preset.lights.length || preset.walls.length;
+  if ( !keep && !(key in getLightPresets()) ) return {lights: 0, walls: 0};
+  await changeGMData("lights", [{op: "lights", changes: Object.assign(Object.create(null), {[key]: keep ? preset : null})}]);
   return {lights: preset.lights.length, walls: preset.walls.length};
 }
 
-/** Setting onChange: drop the cache and tell the UI. */
+/** The presets may have changed: tell the UI. */
 export function onLightPresetsChanged() {
-  presetsCache = null;
   Hooks.callAll(PRESET_HOOK);
 }
 

@@ -1,0 +1,706 @@
+/**
+ * Session strip (GM only): a bar above the macro bar with what one session needs, so the large browsers can stay
+ * closed while playing. Everything in it comes from the tags "Session:…": the stage variants of the chosen session on
+ * the left, and on the right its saved dialogs or its cards, as two tabs. The "Dialogs" tab comes first while the
+ * session has a dialog, else "Cards"; a tab the GM chooses holds until another session is chosen.
+ *
+ * A click does what it does in the browsers: a stage is shown (with the questions about unsaved lights and the end of
+ * the dialog), a card is shown or hidden (in planning mode in the draft), a dialog is shown (in planning mode loaded
+ * into the draft). The rings are those of the browsers: green for what the players see, faint for a card hidden in the
+ * cast, dashed for the draft.
+ *
+ * The rows do not scroll by gesture or wheel: a sideways swipe (e.g. on a Magic Mouse) could make the browser go back
+ * in its history, so the strip swallows sideways scrolling. A row wider than its room fades out where more items are
+ * and pages by whole items with a pair of buttons at its top end corner, shown while the pointer is over the row or
+ * the keyboard focus in it; the keyboard focus brings an item into view as well.
+ *
+ * Below the session choice, the stage and the card browser (pressed while open) and "End Dialog" (only while the cast
+ * holds cards), as in the Stagecraft controls, so the GM need not switch to that group.
+ *
+ * Open or closed and the chosen session are kept in the GM's browser (client settings); the strip opens again with
+ * the next load. A chosen session holds until a newer one comes up, which then takes over. No frame: it sits in
+ * Foundry's interface like the macro bar and scales with it. Its left edge stays where the middle column begins; its
+ * right edge ends before the sidebar and before the chat input where that floats beside it (sidebar closed, or open
+ * on another tab), and follows them as they move. With the setting "The session strip replaces the macro
+ * bar", the macro bar is hidden while the strip is open (the macro keys 1–0 still work: Foundry reads the bar's
+ * slots, not what it shows).
+ */
+import { MODULE_ID } from "../constants.mjs";
+import { getSetting, setSetting } from "../settings.mjs";
+import { cardIndex, getCardIndex, getStageIndex, stageIndex } from "../media-index.mjs";
+import { TAGS_HOOK, getTags } from "../tag-store.mjs";
+import { DIALOGS_HOOK, editDialog, getDialogs, showDialog } from "../dialogs.mjs";
+import { resolveDialog } from "../lib/dialogs.mjs";
+import { CARDS_HOOK, getShownCards, removeAllCards, toggleShownCard } from "../card-layer.mjs";
+import { DRAFT_HOOK, getDraft, isPlanning, toggleDraftCard } from "../card-draft.mjs";
+import {
+  STAGE_NAMES_HOOK, STAGE_SCENE_HOOK, STAGE_SWITCH_HOOK, getCurrentStage, getStageNames, getSwitchingPath, switchStage
+} from "../stage-scene.mjs";
+import {
+  THUMBNAILS_HOOK, getThumbnailStatus, getTileImage, loadThumbnails, requestThumbnails
+} from "../thumbnails.mjs";
+import { MAX_SHOWN_CARDS } from "../lib/cards.mjs";
+import { SESSION_PREFIX } from "../lib/sort.mjs";
+import {
+  SESSION_TABS, fileStem, pickSession, sessionDialogs, sessionEntries, sessionTab, sessionValues
+} from "../lib/session.mjs";
+import { askEndDialog, confirmLights } from "./stage-prompts.mjs";
+import { StageBrowser } from "./stage-browser.mjs";
+import { markRecordButton, toggleRecording } from "./session-logs.mjs";
+import { RECORDING_HOOK, SESSION_LOG_SETTING_HOOK } from "../session-log.mjs";
+import { CardBrowser } from "./card-browser.mjs";
+
+const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+/** Card images shown on a dialog; more are counted. */
+const DIALOG_THUMBS = 3;
+
+/** Class on the body while the open strip stands in place of the macro bar (styles/stagecraft.css hides the bar). */
+const REPLACES_HOTBAR = `${MODULE_ID}-strip-replaces-hotbar`;
+
+/** Room left between the strip and the sidebar or the floating chat input, in interface pixels. */
+const RIGHT_GAP = 16;
+
+/** Foundry's elements at the right whose left edge ends the strip; the chat ones only while they float. */
+const FLOATING_CHAT = ["chat-message", "chat-controls"];
+
+/** Hooks after which the sidebar or the chat input may stand elsewhere. */
+const RIGHT_HOOKS = ["collapseSidebar", "changeSidebarTab", "renderChatInput"];
+
+/** Hooks that change what the strip lists: rendered again, a burst of them once. */
+const CONTENT_HOOKS = [stageIndex.hook, cardIndex.hook, TAGS_HOOK, DIALOGS_HOOK, STAGE_NAMES_HOOK];
+
+/** The browsers behind the buttons below the session choice, by their action. */
+const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrowser: CardBrowser});
+
+/**
+ * The browser if it is open.
+ * @param {typeof StageBrowser|typeof CardBrowser} cls
+ */
+function openBrowser(cls) {
+  const app = foundry.applications.instances.get(cls.DEFAULT_OPTIONS.id);
+  return (app?.state === ApplicationV2.RENDER_STATES.RENDERED) ? app : null;
+}
+
+/** @param {{loaded: boolean, unavailable: boolean}} status */
+function thumbState(status) {
+  return `${status.loaded}|${status.unavailable}`;
+}
+
+/**
+ * Display name of a stage or card variant.
+ * @param {{name: string, variant: string|null}} entry
+ */
+function entryLabel(entry) {
+  return entry.variant ? `${entry.name} (${entry.variant})` : entry.name;
+}
+
+export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
+
+  /** @override */
+  static DEFAULT_OPTIONS = {
+    id: `${MODULE_ID}-session-strip`,
+    classes: [MODULE_ID, "session-strip"],
+    tag: "aside",
+    window: {
+      frame: false,
+      positioned: false
+    },
+    actions: {
+      showStage: SessionStrip.#onShowStage,
+      toggleCard: SessionStrip.#onToggleCard,
+      showDialog: SessionStrip.#onShowDialog,
+      chooseTab: SessionStrip.#onChooseTab,
+      toggleStageBrowser: SessionStrip.#onToggleBrowser,
+      toggleCardBrowser: SessionStrip.#onToggleBrowser,
+      endDialog: SessionStrip.#onEndDialog,
+      toggleRecording: () => toggleRecording(),
+      pageRow: SessionStrip.#onPageRow
+    }
+  };
+
+  /** @override */
+  static PARTS = {
+    session: {template: `modules/${MODULE_ID}/templates/session-strip/session.hbs`},
+    stages: {template: `modules/${MODULE_ID}/templates/session-strip/stages.hbs`, scrollable: [".session-strip-row"]},
+    tabs: {template: `modules/${MODULE_ID}/templates/session-strip/tabs.hbs`},
+    panel: {template: `modules/${MODULE_ID}/templates/session-strip/panel.hbs`, scrollable: [".session-strip-row"]}
+  };
+
+  /** Open the strip (GM only) and remember that it is open. */
+  static async open() {
+    if ( !game.user.isGM ) return null;
+    if ( !getSetting("sessionStripOpen") ) await setSetting("sessionStripOpen", true);
+    const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
+    return (existing ?? new this()).render({force: true});
+  }
+
+  /**
+   * Close at once. Foundry folds a closing window to `max-height: 0` and waits up to a second for the transition; the
+   * strip has no frame and no transition, so its background would shrink while its content stood over the canvas.
+   * @inheritDoc
+   */
+  close(options={}) {
+    return super.close({animate: false, ...options});
+  }
+
+  /** The newest session at the last render: kept with a choice, so a newer one can take over later. */
+  #newest = "";
+
+  /** The session shown at the last render; another one resets the chosen tab. */
+  #session = null;
+
+  /** The tab the GM chose for this session; null: the default. */
+  #tab = null;
+
+  /** Whether planning mode was on at the last render (hints of the right side). */
+  #planning = false;
+
+  /** Watches the strip's width for the page buttons. */
+  #resizeObserver = null;
+
+  /** Hook registrations, removed on close. */
+  #hookIds = [];
+
+  /** Watches the sidebar and the right column, whose width changes as the sidebar opens and closes. */
+  #rightObserver = null;
+
+  /** A pending fit to the room on the right (animation frame). */
+  #fitFrame = null;
+
+  /** Fit again when the window changes its size. */
+  #onWindowResize = () => this.#fitSoon();
+
+  /** Thumbnail state at the last render: a change renders again. */
+  #renderedThumbState = null;
+
+  /** A burst of content changes renders once. */
+  #renderSoon = foundry.utils.debounce(() => {
+    if ( this.rendered ) this.render();
+  }, 50);
+
+  /** @override */
+  _insertElement(element) {
+    const existing = document.getElementById(element.id);
+    if ( existing ) return existing.replaceWith(element);
+    // Above the macro bar, in the middle column of the interface.
+    const bottom = document.getElementById("ui-bottom");
+    if ( bottom ) bottom.insertBefore(element, document.getElementById("hotbar"));
+    else document.body.append(element);
+  }
+
+  /** @inheritDoc */
+  async _prepareContext(options) {
+    const context = await super._prepareContext(options);
+    const stages = getStageIndex();
+    const cards = getCardIndex();
+    const dialogs = getDialogs();
+    const values = sessionValues(this.#tagLists(stages, cards, dialogs));
+    const session = pickSession(getSetting("sessionStripSession"), values, getSetting("sessionStripNewest"));
+    this.#newest = values[0] ?? "";
+    if ( session !== this.#session ) this.#tab = null;
+    this.#session = session;
+    const names = getStageNames();
+    const stageEntries = sessionEntries(stages?.locations, getTags, session, l => names[l.key] ?? l.name);
+    const cardEntries = sessionEntries(cards?.locations, getTags, session);
+    const dialogList = sessionDialogs(dialogs, session);
+    const tab = sessionTab({chosen: this.#tab, dialogCount: dialogList.length});
+    const tag = session ? `${SESSION_PREFIX}:${session}` : "";
+    const empty = key => game.i18n.format(`STAGECRAFT.SessionStrip.${key}`, {tag});
+    this.#renderedThumbState = thumbState(getThumbnailStatus());
+    this.#planning = isPlanning();
+    return Object.assign(context, {
+      idPrefix: this.id,
+      label: game.i18n.localize("STAGECRAFT.SessionStrip.Label"),
+      recordLabel: game.i18n.localize("STAGECRAFT.SessionLog.Button"),
+      prevLabel: game.i18n.localize("STAGECRAFT.SessionStrip.Previous"),
+      nextLabel: game.i18n.localize("STAGECRAFT.SessionStrip.Next"),
+      tools: [
+        {action: "toggleStageBrowser", icon: "fa-masks-theater",
+          label: game.i18n.localize("STAGECRAFT.Browser.Control"), toggle: true},
+        {action: "toggleCardBrowser", icon: "fa-address-card",
+          label: game.i18n.localize("STAGECRAFT.CardBrowser.Control"), toggle: true},
+        {action: "endDialog", icon: "fa-comment-slash", label: game.i18n.localize("STAGECRAFT.CardBrowser.EndDialog")}
+      ],
+      session,
+      sessions: values.map(value => ({value, selected: value === session})),
+      stages: this.#stageItems(stageEntries, stages, names),
+      stagesEmpty: !stages ? game.i18n.localize("STAGECRAFT.SessionStrip.NoStageIndex") : empty("NoStages"),
+      tabs: SESSION_TABS.map(id => ({
+        id,
+        selected: id === tab,
+        label: game.i18n.format(`STAGECRAFT.SessionStrip.Tab.${id}`,
+          {count: (id === "dialogs") ? dialogList.length : cardEntries.length})
+      })),
+      tab,
+      tabsLabel: game.i18n.format("STAGECRAFT.SessionStrip.TabsLabel", {tag}),
+      dialogsTab: tab === "dialogs",
+      dialogs: (tab === "dialogs") ? this.#dialogItems(dialogList) : [],
+      cards: (tab === "cards") ? cardEntries.map(entry => ({...entry, label: entryLabel(entry),
+        src: getTileImage(entry.path)})) : [],
+      sideEmpty: (tab === "cards") && !cards ? game.i18n.localize("STAGECRAFT.SessionStrip.NoCardIndex")
+        : empty((tab === "dialogs") ? "NoDialogs" : "NoCards"),
+    });
+  }
+
+  /**
+   * Tags of the indexed stage and card files and of the saved dialogs.
+   * @param {import("../media-index.mjs").MediaIndexData|null} stages
+   * @param {import("../media-index.mjs").MediaIndexData|null} cards
+   * @param {{tags: string[]}[]} dialogs
+   */
+  *#tagLists(stages, cards, dialogs) {
+    for ( const index of [stages, cards] ) {
+      for ( const entry of index?.entries ?? [] ) yield getTags(entry.path);
+    }
+    for ( const dialog of dialogs ) yield dialog.tags;
+  }
+
+  /**
+   * The stage variants of the session. The tooltip says what a click does and names the file: "Show Harbor (Night)",
+   * or with a stage name set "Show The Old Harbor (Harbor (Night))"; the label is the same without "Show".
+   * @param {import("../lib/session.mjs").SessionEntry[]} entries
+   * @param {import("../media-index.mjs").MediaIndexData|null} index
+   * @param {Record<string, string>} names  Stage names by location key.
+   */
+  #stageItems(entries, index, names) {
+    const files = new Map((index?.entries ?? []).map(e => [e.path, e]));
+    return entries.map(entry => {
+      const indexed = files.get(entry.path);
+      const file = indexed ? fileStem(indexed.file, indexed.ext) : entry.name;
+      const name = names[entry.key];
+      return {
+        ...entry,
+        label: name ? `${name} (${file})` : file,
+        tip: name ? game.i18n.format("STAGECRAFT.SessionStrip.StageShowNamed", {name, file})
+          : game.i18n.format("STAGECRAFT.SessionStrip.StageShow", {file}),
+        src: getTileImage(entry.path)
+      };
+    });
+  }
+
+  /**
+   * The dialogs of the session with up to DIALOG_THUMBS card images. The tooltip says what a click does and names the
+   * persons: "Show Pilgrims at the well (Lyssa Coldrin, Aldo Brand)"; in planning mode "Load … into the draft".
+   * @param {import("../lib/dialogs.mjs").SavedDialog[]} dialogs
+   */
+  #dialogItems(dialogs) {
+    const locations = new Map((getCardIndex()?.locations ?? []).map(l => [l.key, l]));
+    const key = isPlanning() ? "STAGECRAFT.SessionStrip.DialogLoad" : "STAGECRAFT.SessionStrip.DialogShow";
+    return dialogs.map(dialog => {
+      const {cards} = resolveDialog(dialog, locations);
+      const persons = dialog.cards.map(c => locations.get(c.location)?.name ?? c.location).join(", ");
+      return {
+        id: dialog.id,
+        name: dialog.name,
+        thumbs: cards.slice(0, DIALOG_THUMBS).map(c => ({path: c.path, src: getTileImage(c.path), hidden: c.hidden})),
+        more: Math.max(0, dialog.cards.length - DIALOG_THUMBS),
+        hint: game.i18n.format(key, {name: dialog.name, cards: persons})
+      };
+    });
+  }
+
+  /** @inheritDoc */
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    this.element.setAttribute("aria-label", context.label);
+    SessionStrip.markHotbar(true);
+    const hooks = [
+      ...CONTENT_HOOKS.map(hook => [hook, () => this.#renderSoon()]),
+      [THUMBNAILS_HOOK, (status, change) => this.#onThumbnailsUpdated(status, change)],
+      [CARDS_HOOK, () => this.#mark()],
+      // Planning mode on or off changes the hints of the right side; a change of the draft only its rings.
+      [DRAFT_HOOK, () => {
+        if ( isPlanning() !== this.#planning ) this.render({parts: ["panel"]});
+        else this.#mark();
+      }],
+      [STAGE_SCENE_HOOK, () => this.#mark()],
+      [STAGE_SWITCH_HOOK, () => this.#mark()],
+      ...Object.values(BROWSERS).flatMap(cls => [[`render${cls.name}`, () => this.#mark()],
+        [`close${cls.name}`, () => this.#mark()]]),
+      [RECORDING_HOOK, () => this.#mark()],
+      [SESSION_LOG_SETTING_HOOK, () => this.#mark()],
+      ...RIGHT_HOOKS.map(hook => [hook, () => this.#fitSoon()]),
+      // The interface scale (a transform, which no observer sees).
+      ["clientSettingChanged", key => {
+        if ( key === "core.uiConfig" ) this.#fitSoon();
+      }]
+    ];
+    this.#hookIds = hooks.map(([hook, fn]) => [hook, Hooks.on(hook, fn)]);
+    // Sideways scrolling on the strip would reach the page and could make the browser go back in its history.
+    this.element.addEventListener("wheel", event => {
+      if ( Math.abs(event.deltaX) > Math.abs(event.deltaY) ) event.preventDefault();
+    }, {passive: false});
+    // A row moved (paging, keyboard focus) or the strip changed its width: the page buttons follow.
+    this.element.addEventListener("scroll", event => {
+      if ( event.target.matches?.(".session-strip-row") ) this.#markPager(event.target.closest(".session-strip-pager"));
+    }, {capture: true});
+    this.#resizeObserver = new ResizeObserver(() => this.#markPagers());
+    this.#resizeObserver.observe(this.element);
+    // The sidebar opens and closes by its width, over an animation: the strip follows it frame by frame.
+    this.#rightObserver = new ResizeObserver(() => this.#fitSoon());
+    for ( const id of ["sidebar", "ui-right"] ) {
+      const element = document.getElementById(id);
+      if ( element ) this.#rightObserver.observe(element);
+    }
+    window.addEventListener("resize", this.#onWindowResize);
+    this.#fit();
+    this.element.addEventListener("change", event => {
+      if ( event.target.matches?.("select[data-role=session]") ) this.#chooseSession(event.target.value);
+    });
+    // The tabs: arrow keys, Home and End move the selection, which follows the focus.
+    this.element.addEventListener("keydown", event => {
+      const tab = event.target.closest?.("[role=tab]");
+      if ( !tab ) return;
+      const ids = SESSION_TABS;
+      const at = ids.indexOf(tab.dataset.tab);
+      const step = {ArrowRight: 1, ArrowLeft: -1, Home: -at, End: ids.length - 1 - at}[event.key];
+      if ( step === undefined ) return;
+      event.preventDefault();
+      const rtl = getComputedStyle(this.element).direction === "rtl";
+      const move = ["ArrowRight", "ArrowLeft"].includes(event.key) && rtl ? -step : step;
+      this.#chooseTab(ids[(at + move + ids.length) % ids.length], {focus: true});
+    });
+    loadThumbnails().then(() => requestThumbnails()).catch(err => {
+      console.error(`${MODULE_ID} | Thumbnail cache could not be read:`, err);
+    });
+  }
+
+  /** @inheritDoc */
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    this.#mark();
+    this.#markPagers();
+  }
+
+  /**
+   * Hide the macro bar while the strip is open, if the GM chose so (client setting); show it again otherwise.
+   * @param {boolean} [open]  Whether the strip is open; by default whether it is rendered now.
+   */
+  static markHotbar(open) {
+    const app = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
+    const rendered = app?.state === ApplicationV2.RENDER_STATES.RENDERED;
+    const replaces = (open ?? rendered) && game.user.isGM && Boolean(getSetting("sessionStripReplacesHotbar"));
+    document.body.classList.toggle(REPLACES_HOTBAR, replaces);
+  }
+
+  /** @inheritDoc */
+  _onClose(options) {
+    super._onClose(options);
+    SessionStrip.markHotbar(false);
+    for ( const [hook, id] of this.#hookIds ) Hooks.off(hook, id);
+    this.#hookIds = [];
+    this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
+    this.#rightObserver?.disconnect();
+    this.#rightObserver = null;
+    window.removeEventListener("resize", this.#onWindowResize);
+    cancelAnimationFrame(this.#fitFrame);
+    this.#fitFrame = null;
+    this.#tab = null;
+    this.#session = null;
+    if ( getSetting("sessionStripOpen") ) setSetting("sessionStripOpen", false).catch(err => console.error(err));
+  }
+
+  /** Fit to the room on the right in the next frame; changes until then are fitted once. */
+  #fitSoon() {
+    if ( this.#fitFrame !== null ) return;
+    this.#fitFrame = requestAnimationFrame(() => {
+      this.#fitFrame = null;
+      this.#fit();
+    });
+  }
+
+  /**
+   * End the strip before the sidebar and before the chat input where it floats beside the sidebar. The strip lies in
+   * the middle column, which Foundry scales with the interface; the width is set in its own pixels.
+   */
+  #fit() {
+    const element = this.element;
+    const column = element?.isConnected ? element.parentElement : null;
+    if ( !column?.offsetWidth ) return;
+    const box = column.getBoundingClientRect();
+    const scale = box.width / column.offsetWidth;
+    const notifications = document.getElementById("chat-notifications");
+    const right = [document.getElementById("sidebar"),
+      ...FLOATING_CHAT.map(id => document.getElementById(id)).filter(e => e && notifications?.contains(e))]
+      .filter(e => e?.checkVisibility())
+      .map(e => e.getBoundingClientRect())
+      .filter(r => r.width && (r.left < box.right))
+      .map(r => r.left);
+    if ( !right.length ) {
+      element.style.removeProperty("--session-strip-max-inline-size");
+      return;
+    }
+    const room = ((Math.min(...right) - box.left) / scale) - RIGHT_GAP;
+    element.style.setProperty("--session-strip-max-inline-size", `${Math.max(0, Math.floor(room))}px`);
+  }
+
+  /**
+   * A thumbnail was made: put it into its items; a new listing or cache place renders the strip again.
+   * @param {{loaded: boolean, unavailable: boolean}} status
+   * @param {{path: string, url: string}|null} change
+   */
+  #onThumbnailsUpdated(status, change) {
+    if ( !this.element?.isConnected ) return;
+    if ( thumbState(status) !== this.#renderedThumbState ) return this.#renderSoon();
+    if ( !change ) return;
+    for ( const media of this.element.querySelectorAll(".session-strip-media[data-original]") ) {
+      if ( media.dataset.original !== change.path ) continue;
+      let img = media.querySelector("img");
+      if ( !img ) {
+        img = document.createElement("img");
+        Object.assign(img, {alt: "", decoding: "async"});
+        media.replaceChildren(img);
+      }
+      img.src = change.url;
+    }
+  }
+
+  /**
+   * Mark what the players see and what the draft holds, without rendering: the stage on show and the one being
+   * switched to, the cards of the cast (shown or hidden) and of the draft, the dialog shown or loaded into the draft.
+   */
+  #mark() {
+    // Not `this.rendered`: that is false while any part re-renders, and these DOM updates must still run.
+    if ( !this.element?.isConnected ) return;
+    const current = getCurrentStage()?.variantPath ?? null;
+    const switching = getSwitchingPath();
+    for ( const button of this.element.querySelectorAll("[data-action=showStage]") ) {
+      const on = button.dataset.path === current;
+      button.closest(".session-strip-item")?.classList.toggle("current", on);
+      if ( on ) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+      if ( switching && (button.dataset.path === switching) ) button.setAttribute("aria-busy", "true");
+      else button.removeAttribute("aria-busy");
+    }
+    const live = getShownCards();
+    const draft = getDraft();
+    const find = (state, button) => state?.cards.find(c => (c.key === button.dataset.key)
+      && (c.path === button.dataset.path));
+    for ( const button of this.element.querySelectorAll("[data-action=toggleCard]") ) {
+      const shown = find(live, button);
+      const drafted = find(draft, button);
+      const item = button.closest(".session-strip-item");
+      item?.classList.toggle("current", Boolean(shown) && !shown.hidden);
+      item?.classList.toggle("cast", Boolean(shown?.hidden));
+      item?.classList.toggle("drafted", Boolean(drafted));
+      const working = draft ? drafted : shown;
+      const on = Boolean(working) && !working.hidden;
+      button.setAttribute("aria-pressed", String(on));
+      // The tooltip says what a click does: "Show Mafer Greatjaw" or "Hide Mafer Greatjaw" (in planning mode: in the
+      // draft). An open tooltip of this card shows the new text at once.
+      const key = `STAGECRAFT.SessionStrip.Card${draft ? "Draft" : ""}${on ? "Hide" : "Show"}`;
+      const text = game.i18n.format(key, {name: button.dataset.name ?? ""});
+      if ( button.dataset.tooltipText !== text ) {
+        button.dataset.tooltipText = text;
+        if ( game.tooltip.element === button ) game.tooltip.activate(button);
+      }
+    }
+    for ( const button of this.element.querySelectorAll("[data-action=showDialog]") ) {
+      const item = button.closest(".session-strip-item");
+      const on = live.dialog === button.dataset.id;
+      item?.classList.toggle("current", on);
+      item?.classList.toggle("drafted", Boolean(draft) && (draft.dialog === button.dataset.id));
+      if ( on ) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    }
+    this.element.classList.toggle("planning", Boolean(draft));
+    for ( const [action, cls] of Object.entries(BROWSERS) ) {
+      const button = this.element.querySelector(`[data-action=${action}]`);
+      button?.setAttribute("aria-pressed", String(Boolean(openBrowser(cls))));
+    }
+    const endDialog = this.element.querySelector("[data-action=endDialog]");
+    if ( endDialog ) endDialog.disabled = !live.cards.length;
+    markRecordButton(this.element.querySelector("[data-action=toggleRecording]"));
+  }
+
+  /** Show or dim the page buttons of every row. */
+  #markPagers() {
+    if ( !this.element?.isConnected ) return;
+    for ( const pager of this.element.querySelectorAll(".session-strip-pager") ) this.#markPager(pager);
+  }
+
+  /**
+   * The page buttons of a row: there only while the row is wider than its room, dimmed at its start or end. The row
+   * fades out at the side where more items are (classes "more-start", "more-end").
+   * @param {HTMLElement|null} pager
+   */
+  #markPager(pager) {
+    const row = pager?.querySelector(".session-strip-row");
+    if ( !row ) return;
+    const overflows = row.scrollWidth > row.clientWidth + 1;
+    const atStart = row.scrollLeft <= 1;
+    const atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+    row.classList.toggle("more-start", overflows && !atStart);
+    row.classList.toggle("more-end", overflows && !atEnd);
+    for ( const button of pager.querySelectorAll("[data-action=pageRow]") ) {
+      button.hidden = !overflows;
+      const back = Number(button.dataset.direction) < 0;
+      button.setAttribute("aria-disabled", String(back ? atStart : atEnd));
+    }
+  }
+
+  /**
+   * Page a row by whole items: forward, the first item cut off at the end becomes the first one shown; back, the
+   * first item cut off at the start becomes the last one shown.
+   * @param {HTMLElement} row
+   * @param {number} direction  1 forward, -1 back.
+   */
+  #pageRow(row, direction) {
+    const box = row.getBoundingClientRect();
+    const style = getComputedStyle(row);
+    const padStart = parseFloat(style.paddingInlineStart) || 0;
+    const padEnd = parseFloat(style.paddingInlineEnd) || 0;
+    // Item edges in the row's scroll coordinates.
+    const items = [...row.children].map(item => {
+      const r = item.getBoundingClientRect();
+      return {start: r.left - box.left + row.scrollLeft, end: r.right - box.left + row.scrollLeft};
+    });
+    // What is shown reaches to the clip edges, the padding included.
+    const shownStart = row.scrollLeft;
+    const shownEnd = row.scrollLeft + row.clientWidth;
+    let left;
+    if ( direction > 0 ) {
+      const next = items.find(i => i.end > shownEnd + 1);
+      left = next ? next.start - padStart : row.scrollWidth;
+    }
+    else {
+      const previous = items.findLast(i => i.start < shownStart - 1);
+      left = previous ? previous.end + padEnd - row.clientWidth : 0;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollTo({left: Math.max(0, left), behavior: reduce ? "instant" : "smooth"});
+  }
+
+  /**
+   * Show another session; its tab starts at the default again.
+   * @param {string} value
+   */
+  async #chooseSession(value) {
+    this.#tab = null;
+    await setSetting("sessionStripSession", value);
+    await setSetting("sessionStripNewest", this.#newest);
+    await this.render();
+  }
+
+  /**
+   * Show a tab of the right side: the tabs change in place (so the focus stays where it is or moves to the tab),
+   * only the panel is built again.
+   * @param {string} tab
+   * @param {{focus?: boolean}} [options]  Move the focus to the tab (keyboard).
+   */
+  async #chooseTab(tab, {focus=false} = {}) {
+    if ( !SESSION_TABS.includes(tab) ) return;
+    this.#tab = tab;
+    for ( const button of this.element.querySelectorAll("[role=tab]") ) {
+      const selected = button.dataset.tab === tab;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      if ( selected && focus ) button.focus();
+    }
+    await this.render({parts: ["panel"]});
+  }
+
+  /**
+   * A stage of the session: show it, after the questions about unsaved lights and the end of the dialog.
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onShowStage(event, target) {
+    const path = target.dataset.path;
+    if ( !path ) return;
+    try {
+      if ( !(await confirmLights(path)) ) return;
+      const endDialog = await askEndDialog(path);
+      if ( endDialog === null ) return;
+      await switchStage(path, {endDialog}); // Accepts only paths from the index.
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
+  }
+
+  /**
+   * A card of the session: show it or hide it in the cast, or switch to this variant; in planning mode in the draft.
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onToggleCard(event, target) {
+    const {key, path} = target.dataset;
+    if ( !key || !path ) return;
+    try {
+      const done = isPlanning() ? await toggleDraftCard({key, path}) : await toggleShownCard({key, path});
+      if ( !done ) ui.notifications.warn(game.i18n.format("STAGECRAFT.CardBrowser.TooMany", {max: MAX_SHOWN_CARDS}));
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
+  }
+
+  /**
+   * A dialog of the session: show it (with its stage); in planning mode load it into the draft.
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onShowDialog(event, target) {
+    const id = target.dataset.id;
+    if ( !id ) return;
+    try {
+      if ( isPlanning() ) await editDialog(id);
+      else await showDialog(id, {beforeStageSwitch: confirmLights});
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
+  }
+
+  /**
+   * The stage or the card browser below the session choice: open it, or close it if it is open.
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onToggleBrowser(event, target) {
+    const cls = BROWSERS[target.dataset.action];
+    if ( !cls ) return;
+    const app = openBrowser(cls);
+    if ( app ) await app.close();
+    else await cls.open();
+  }
+
+  /**
+   * A page button beside a row.
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static #onPageRow(event, target) {
+    const row = target.closest(".session-strip-pager")?.querySelector(".session-strip-row");
+    if ( !row || (target.getAttribute("aria-disabled") === "true") ) return;
+    this.#pageRow(row, Number(target.dataset.direction) || 1);
+  }
+
+  /**
+   * "End Dialog": empty the cast, like the button in the Stagecraft controls.
+   * @this {SessionStrip}
+   */
+  static async #onEndDialog() {
+    if ( !getShownCards().cards.length ) return;
+    try {
+      await removeAllCards();
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
+  }
+
+  /**
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onChooseTab(event, target) {
+    if ( target.getAttribute("aria-selected") === "true" ) return;
+    await this.#chooseTab(target.dataset.tab);
+  }
+}

@@ -1,0 +1,28 @@
+{{!-- The session chosen: the values of the tags "Session:…", newest first. Without any, a hint how to get one.
+      Right of the heading (or the hint) the record button of the session log, shown with its setting, pressed and red
+      while recording. Below the choice the stage and the card browser (pressed while open) and "End Dialog"
+      (SessionStrip#mark). --}}
+<div class="session-strip-session">
+  <div class="session-strip-session-head">
+    {{#if sessions.length}}
+    <label class="session-strip-heading" for="{{idPrefix}}-session">{{localize "STAGECRAFT.SessionStrip.Session"}}</label>
+    {{else}}
+    <p class="session-strip-none">{{localize "STAGECRAFT.SessionStrip.NoSessions"}}</p>
+    {{/if}}
+    <button type="button" class="session-strip-record stagecraft-record icon fa-solid fa-circle"
+            data-action="toggleRecording" aria-label="{{recordLabel}}" aria-pressed="false" hidden></button>
+  </div>
+  {{#if sessions.length}}
+  <select id="{{idPrefix}}-session" data-role="session">
+    {{#each sessions}}
+    <option value="{{value}}"{{#if selected}} selected{{/if}}>{{value}}</option>
+    {{/each}}
+  </select>
+  {{/if}}
+  <div class="session-strip-tools">
+    {{#each tools}}
+    <button type="button" class="icon fa-solid {{icon}}" data-action="{{action}}" aria-label="{{label}}"
+            data-tooltip-text="{{label}}"{{#if toggle}} aria-pressed="false"{{/if}}></button>
+    {{/each}}
+  </div>
+</div>

@@ -1,5 +1,5 @@
 /**
- * "Preview cache" window (GM only), opened from the module settings: status of the thumbnail cache,
+ * "Preview image cache" window (GM only), opened from the module settings: status of the thumbnail cache,
  * create missing thumbnails, recreate all in a new subfolder, list orphaned files and unused old subfolders.
  *
  * Paths reach the DOM through escaped Handlebars output `{{ }}` only.
@@ -37,7 +37,7 @@ export class ThumbnailCacheConfig extends HandlebarsApplicationMixin(Application
 
   /** @override */
   static PARTS = {
-    body: {template: `modules/${MODULE_ID}/templates/thumbnail-cache.hbs`}
+    body: {template: `modules/${MODULE_ID}/templates/thumbnail-cache.hbs`, scrollable: [""]}
   };
 
   /** Earlier generation folders; read on open and after "recreate all". */
