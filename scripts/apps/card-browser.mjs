@@ -58,6 +58,9 @@ import {
 import { DialogProperties, confirmDelete } from "./dialog-properties.mjs";
 import { confirmLights } from "./stage-prompts.mjs";
 import { HISTORY_HOOK, getHistory, restoreHistory } from "../card-history.mjs";
+import { NAME_TAGS_HOOK, UNKNOWN_NAMES_HOOK, anonymousCardsEnabled, isNameUnknown } from "../name-tags.mjs";
+import { setNamesKnown } from "../anonymous-cards.mjs";
+import { nameActions } from "../lib/name-tags.mjs";
 
 /** Card images shown on a dialog in the list; more are counted. */
 const DIALOG_THUMBS = 4;
@@ -94,6 +97,12 @@ export class CardBrowser extends MediaBrowser {
     }
   };
 
+  /** Whether only cards with an unknown name are shown (header switch while anonymous cards are on). */
+  #unknownOnly = false;
+
+  /** The cards with a mask at the last render of the grid, so saving the same names does not render it again. */
+  #maskedKeys = "";
+
   /** @override */
   static PARTS = {
     header: {template: `modules/${MODULE_ID}/templates/browser/header.hbs`},
@@ -117,7 +126,11 @@ export class CardBrowser extends MediaBrowser {
   _prepareTiles(index, {selected}) {
     const records = new Map();
     const order = getTagOrder();
+    const anonymous = anonymousCardsEnabled();
+    const unknownLabel = game.i18n.localize("STAGECRAFT.NameTags.Unknown");
+    this.#maskedKeys = this.#masked(index);
     const tiles = (index?.locations ?? []).map((card, i) => {
+      const unknownName = anonymous && isNameUnknown(card.key);
       const files = card.variants.flatMap(v => v.files);
       const all = mergeTagLists(files.map(f => getTags(f.path)));
       const {buttons: variants, records: variantRecords} = tileVariants(card);
@@ -126,11 +139,14 @@ export class CardBrowser extends MediaBrowser {
       return {
         key: card.key,
         name: card.name,
+        // The button names the card, and whether its name is unknown to the players.
+        label: unknownName ? `${card.name} (${unknownLabel})` : card.name,
+        unknownName,
+        unknownLabel,
         selected: selected.has(card.key),
         selectLabel: game.i18n.format("STAGECRAFT.Browser.SelectTile", {name: card.name}),
         speakingLabel: game.i18n.format("STAGECRAFT.CardBrowser.Speaking", {name: card.name}),
         tags: sortTagsForDisplay(all, order).map(tagLabel),
-        hasOverlay: (variants.length > 1) || (all.length > 0),
         original: path,
         src: this._tileImage(path),
         variants,
@@ -158,7 +174,16 @@ export class CardBrowser extends MediaBrowser {
       [HISTORY_HOOK, () => this.render({parts: ["shown"]})],
       [DRAFT_MARKER_HOOK, () => this.#markMarker()],
       [CARD_LAYOUT_HOOK, () => this.#markPosition()],
-      [STAGE_SCENE_HOOK, () => this.#markPosition()]
+      [STAGE_SCENE_HOOK, () => this.#markPosition()],
+      // The mask on the tiles; the switch "Unknown names" only while the feature is on.
+      [UNKNOWN_NAMES_HOOK, () => {
+        // Also fired when the names are saved; a render then would close an open context menu.
+        if ( this.#masked(getCardIndex()) !== this.#maskedKeys ) this.render({parts: ["grid"]});
+      }],
+      [NAME_TAGS_HOOK, () => {
+        if ( !anonymousCardsEnabled() ) this.#unknownOnly = false;
+        this.render({parts: ["header", "grid"]});
+      }]
     ];
   }
 
@@ -374,7 +399,8 @@ export class CardBrowser extends MediaBrowser {
         visible: item => speaking(item), onClick: toggleSpeaker},
       {label: "STAGECRAFT.Cast.Remove", icon: "fa-solid fa-xmark", visible: item => Boolean(card(item)),
         onClick: (event, item) => this.#run(() => isPlanning()
-          ? removeDraftCard(item.dataset.key) : removeCastCard(item.dataset.key))}
+          ? removeDraftCard(item.dataset.key) : removeCastCard(item.dataset.key))},
+      ...this.#nameOptions(item => [item.dataset.key])
     ];
   }
 
@@ -565,7 +591,7 @@ export class CardBrowser extends MediaBrowser {
     if ( title && stage ) title.textContent = game.i18n.format("STAGECRAFT.CardBrowser.PositionOf", {stage});
     for ( const button of menu.querySelectorAll("[data-action=setStageCardPosition]") ) {
       button.setAttribute("aria-pressed", String(button.dataset.position === position));
-      button.querySelector(".card-position-menu-default").hidden = button.dataset.position !== fallback;
+      button.querySelector(".header-picker-default").hidden = button.dataset.position !== fallback;
     }
     if ( !location && menu.matches(":popover-open") ) menu.hidePopover();
   }
@@ -595,7 +621,34 @@ export class CardBrowser extends MediaBrowser {
         onClick: (event, tile) => this.#addHidden(this.#cardsOf(this._contextKeys(tile)))},
       {label: "STAGECRAFT.Cast.Remove", icon: "fa-solid fa-xmark", visible: tile => inCast(tile),
         onClick: (event, tile) => this.#run(() => isPlanning()
-          ? removeDraftCard(this._contextKeys(tile)) : removeCastCard(this._contextKeys(tile)))}
+          ? removeDraftCard(this._contextKeys(tile)) : removeCastCard(this._contextKeys(tile)))},
+      // Like the clicks: the selection if the tile belongs to it; a mixed selection offers both.
+      ...this.#nameOptions(tile => this._contextKeys(tile))
+    ];
+  }
+
+  /**
+   * The cards that get a mask on their tile, as one text to compare.
+   * @param {{locations: {key: string}[]}|null} index
+   */
+  #masked(index) {
+    if ( !anonymousCardsEnabled() ) return "";
+    return (index?.locations ?? []).filter(l => isNameUnknown(l.key)).map(l => l.key).join("\n");
+  }
+
+  /**
+   * "Show Name" and "Hide Name" of a context menu, while anonymous cards are on: "Show Name" while one of the cards
+   * has an unknown name, "Hide Name" while one has a known one.
+   * @param {(element: HTMLElement) => string[]} keysOf  The cards an entry acts on.
+   */
+  #nameOptions(keysOf) {
+    const actions = element => nameActions(keysOf(element), isNameUnknown);
+    const set = known => (event, element) => this.#run(() => setNamesKnown(keysOf(element), known));
+    return [
+      {label: "STAGECRAFT.NameTags.ShowName", icon: "fa-solid fa-id-card",
+        visible: element => anonymousCardsEnabled() && actions(element).show, onClick: set(true)},
+      {label: "STAGECRAFT.NameTags.HideName", icon: "fa-solid fa-mask",
+        visible: element => anonymousCardsEnabled() && actions(element).hide, onClick: set(false)}
     ];
   }
 
@@ -615,6 +668,24 @@ export class CardBrowser extends MediaBrowser {
     // "Plan" and "Hide all" are in the strip, next to the cards they act on.
     return [];
   }
+
+  /** @override */
+  _viewFilters() {
+    // Only while anonymous cards are on.
+    if ( !anonymousCardsEnabled() ) return [];
+    return [{key: "unknownNames", label: game.i18n.localize("STAGECRAFT.NameTags.Filter"), checked: this.#unknownOnly}];
+  }
+
+  /** @override */
+  _setViewFilter(key, checked) {
+    if ( key === "unknownNames" ) this.#unknownOnly = checked;
+  }
+
+  /** @override */
+  _matchesTile(record) {
+    return !this.#unknownOnly || isNameUnknown(record.key);
+  }
+
 
   /**
    * Mark the cards the players see: class "current" on the tile (green ring); hidden in their cast: class "cast"

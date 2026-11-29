@@ -1,0 +1,44 @@
+{{!-- The results, grouped by kind, at most five each; the heading counts the rest. A press keeps the focus in the
+      field, a click runs the result (QuickSearch#onChoose). The rings are those of the browsers: green for what the
+      players see, faint for a card hidden in the cast, dashed for the draft. All names reach the page through escaped
+      output only. --}}
+<div class="quick-search-body">
+  <div class="quick-search-results" id="{{idPrefix}}-results" role="listbox" aria-label="{{resultsLabel}}"
+       {{#unless groups.length}}hidden{{/unless}}>
+    {{#each groups}}
+    <div class="quick-search-group" role="group" data-kind="{{kind}}" aria-labelledby="{{@root.idPrefix}}-group-{{kind}}">
+      <div class="quick-search-heading" id="{{@root.idPrefix}}-group-{{kind}}" aria-hidden="true">
+        <span>{{heading}}</span>{{#if more}}<span class="quick-search-more">{{more}}</span>{{/if}}
+      </div>
+      {{#each items}}
+      <div class="quick-search-option {{kind}}{{#if current}} current{{/if}}{{#if cast}} cast{{/if}}{{#if drafted}} drafted{{/if}}"
+           id="{{optionId}}" role="option" aria-selected="false" data-action="choose" data-index="{{index}}"
+           {{#if key}}data-key="{{key}}"{{/if}} {{#if path}}data-path="{{path}}"{{/if}} {{#if id}}data-id="{{id}}"{{/if}}>
+        {{#if thumbs}}
+        <span class="quick-search-thumbs" aria-hidden="true">
+          {{#each thumbs}}
+          <span class="quick-search-media{{#if hidden}} covered{{/if}}" data-original="{{path}}">
+            {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid fa-user quick-search-dummy"></i>{{/if}}
+          </span>
+          {{/each}}
+          {{#if more}}<span class="quick-search-thumbs-more">+{{more}}</span>{{/if}}
+        </span>
+        {{else if path}}
+        <span class="quick-search-media" data-original="{{path}}" aria-hidden="true">
+          {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid {{#if (eq kind "cards")}}fa-user{{else}}fa-image{{/if}} quick-search-dummy"></i>{{/if}}
+        </span>
+        {{else}}
+        <span class="quick-search-thumbs" aria-hidden="true"><i class="fa-solid fa-comments quick-search-dummy"></i></span>
+        {{/if}}
+        <span class="quick-search-text">
+          <span class="quick-search-label">{{label}}</span>
+          {{#if sub}}<span class="quick-search-sub">{{sub}}</span>{{/if}}
+        </span>
+        <span class="quick-search-action">{{action}}</span>
+      </div>
+      {{/each}}
+    </div>
+    {{/each}}
+  </div>
+  {{#if none}}<p class="quick-search-none">{{none}}</p>{{/if}}
+</div>

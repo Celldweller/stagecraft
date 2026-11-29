@@ -1,6 +1,6 @@
 /**
- * Saved dialogs: cards with order, variants and speaker, optionally a stage, shown with one click. Stored in the world setting "dialogs" (lib/dialogs.mjs); like everything of the GM in Foundry,
- * players' browsers receive it but nothing shows it to them (checked on 2026-11-23).
+ * Saved dialogs: cards with order, variants and speaker, optionally a stage, shown with one click. Stored in the GM
+ * data file "dialogs" (gm-data.mjs, lib/dialogs.mjs), so players never load them.
  *
  * - Showing a dialog switches to its stage first (if it has one and another runs), then replaces the shown cards as
  *   a dialog switch: the cards turn over in place (card-layer.mjs). The shown state remembers the dialog, so the card
@@ -11,11 +11,12 @@
  *   warning naming it.
  */
 import { MODULE_ID } from "./constants.mjs";
-import { getSetting, setSetting } from "./settings.mjs";
+import { changeGMData, getGMData } from "./gm-data.mjs";
 import {
   MAX_DIALOGS, dialogCardsOf, normalizeDialogName, resolveDialog, resolveImage, sanitizeDialogs, sortDialogs
 } from "./lib/dialogs.mjs";
 import { toKey } from "./lib/filenames.mjs";
+import { renameInList } from "./lib/tag-edit.mjs";
 import { getCardIndex, getStageIndex, parseMediaPath } from "./media-index.mjs";
 import { getStageNames, getStageSrc, switchStage } from "./stage-scene.mjs";
 import { replaceShownCards } from "./card-layer.mjs";
@@ -24,17 +25,13 @@ import { loadDraft } from "./card-draft.mjs";
 /** Hook fired after the saved dialogs changed (any GM): `(dialogs)`. */
 export const DIALOGS_HOOK = `${MODULE_ID}.dialogsUpdated`;
 
-/** @type {import("./lib/dialogs.mjs").SavedDialog[]|null}  Sanitised, in stored order; null until first read. */
-let cache = null;
-
 function assertGM() {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
 }
 
 /** @returns {import("./lib/dialogs.mjs").SavedDialog[]}  In stored order. Do not modify. */
 function stored() {
-  cache ??= sanitizeDialogs(getSetting("dialogs"));
-  return cache;
+  return getGMData("dialogs").dialogs;
 }
 
 /** @returns {import("./lib/dialogs.mjs").SavedDialog[]}  All dialogs, by name. Do not modify. */
@@ -189,8 +186,10 @@ export async function saveDialog(data, id=null) {
   }
   if ( !normalizeDialogName(dialog.name) ) throw new Error(game.i18n.localize("STAGECRAFT.Dialogs.NameRequired"));
   if ( !dialog.cards?.length ) throw new Error(game.i18n.localize("STAGECRAFT.Dialogs.CardsRequired"));
-  await setSetting("dialogs", sanitizeDialogs(list));
-  return dialog.id;
+  const [clean] = sanitizeDialogs([dialog]);
+  if ( !clean?.cards.length ) throw new Error(game.i18n.localize("STAGECRAFT.Dialogs.CardsRequired"));
+  await changeGMData("dialogs", [{op: "dialog", id: clean.id, dialog: clean}]);
+  return clean.id;
 }
 
 /**
@@ -200,11 +199,27 @@ export async function saveDialog(data, id=null) {
 export async function deleteDialog(id) {
   assertGM();
   if ( !getDialog(id) ) return;
-  await setSetting("dialogs", sanitizeDialogs(stored().filter(d => d.id !== id)));
+  await changeGMData("dialogs", [{op: "dialog", id, dialog: null}]);
 }
 
-/** Setting onChange: drop the cache and tell the UI. */
+/**
+ * Rename tags in every saved dialog that carries them, in one change (tag editor, "everywhere"). GM only.
+ * @param {{from: string, to: string}[]} renames
+ * @returns {Promise<number>}  Number of dialogs changed.
+ */
+export async function renameDialogTags(renames) {
+  assertGM();
+  const ops = [];
+  for ( const dialog of stored() ) {
+    let tags = dialog.tags;
+    for ( const {from, to} of renames ) tags = renameInList(tags, from, to) ?? tags;
+    if ( tags !== dialog.tags ) ops.push({op: "dialog", id: dialog.id, dialog: {...dialog, tags}});
+  }
+  if ( ops.length ) await changeGMData("dialogs", ops);
+  return ops.length;
+}
+
+/** The dialogs may have changed: tell the UI. */
 export function onDialogsChanged() {
-  cache = null;
   Hooks.callAll(DIALOGS_HOOK, getDialogs());
 }

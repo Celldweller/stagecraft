@@ -1,10 +1,12 @@
 /**
- * Questions before a stage switch, shared by the stage browser and the dialogs of the card browser (a dialog with a
- * stage switches it too).
+ * Questions before a stage switch, shared by the stage browser, the dialogs of the card browser (a dialog with a
+ * stage switches it too) and the session strip.
  */
 import { MODULE_ID } from "../constants.mjs";
 import { currentEntry, getStageScene, getStageSrc } from "../stage-scene.mjs";
 import { getLightPresets, hasUnsavedPreset, presetKey, savePreset } from "../light-presets.mjs";
+import { getShownCards } from "../card-layer.mjs";
+import { getSetting } from "../settings.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -51,4 +53,31 @@ export async function confirmLights(path) {
     return true;
   }
   return choice === "discard";
+}
+
+/**
+ * Before a switch, with the setting "cardsOnStageSwitch" on "ask" and cards shown: end the dialog (hide the
+ * cards) with the switch, keep the cards, or stay.
+ * @param {string} path  The image to switch to.
+ * @returns {Promise<boolean|null|undefined>}  Whether to end the dialog; null: do not switch; undefined: the
+ *   setting decides (switchStage).
+ */
+export async function askEndDialog(path) {
+  if ( getSetting("cardsOnStageSwitch") !== "ask" ) return undefined;
+  const count = getShownCards().cards.length;
+  if ( !count || (getStageSrc() === path) ) return false;
+  const choice = await DialogV2.wait({
+    window: {title: "STAGECRAFT.CardsOnStageSwitch.Title", icon: "fa-solid fa-comment-slash"},
+    classes: [MODULE_ID, "stage-end-dialog"],
+    position: {width: 460},
+    content: `<p>${foundry.utils.escapeHTML(game.i18n.format("STAGECRAFT.CardsOnStageSwitch.Text", {count}))}</p>`,
+    buttons: [
+      {action: "end", label: "STAGECRAFT.CardsOnStageSwitch.End", icon: "fa-solid fa-comment-slash", default: true},
+      {action: "keep", label: "STAGECRAFT.CardsOnStageSwitch.Keep", icon: "fa-solid fa-address-card"},
+      {action: "cancel", label: "STAGECRAFT.Lights.Cancel", icon: "fa-solid fa-xmark"}
+    ],
+    rejectClose: false
+  });
+  if ( (choice === "end") || (choice === "keep") ) return choice === "end";
+  return null;
 }

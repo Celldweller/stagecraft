@@ -1,11 +1,14 @@
 /**
- * Large preview of an image while a key is held (Shift+click on a variant button in the browsers).
+ * Large preview of an image while a key or the mouse button is held (in the browsers: Shift+click on a variant
+ * button, or holding the magnifier button of a tile).
  *
  * - One popover element (top layer, above every window), created on first use and reused.
  * - Shows the thumbnail at once, then the original once it is decoded. The original loads as a plain image
  *   (browser cache), not as a Foundry texture, so the texture cache of the running scene stays untouched.
- * - Closes when the key is released, and also when the window loses focus (the keyup would then never arrive).
- * - Purely visual: no pointer events, no focus change.
+ * - Closes when the key or the mouse button is released, and also when the window loses focus (the release would
+ *   then never arrive).
+ * - Purely visual: no pointer events, no focus change. A tooltip still showing is closed, so it does not cover the
+ *   image.
  */
 import { MODULE_ID } from "../constants.mjs";
 
@@ -44,20 +47,24 @@ export function hideImagePeek() {
 }
 
 /**
- * Show an image large until the key is released.
+ * Show an image large until the key or the mouse button is released.
  * @param {object} image
- * @param {string} image.original     Path of the original file.
- * @param {string|null} image.thumb   Thumbnail URL shown until the original is decoded, if any.
- * @param {string} image.caption      Text below the image (name and variant).
- * @param {string} [key="Shift"]      The key whose release closes the preview.
+ * @param {string} image.original         Path of the original file.
+ * @param {string|null} image.thumb       Thumbnail URL shown until the original is decoded, if any.
+ * @param {string} image.caption          Text below the image (name and variant).
+ * @param {object} [release]              What closes the preview.
+ * @param {string} [release.key="Shift"]  The key whose release closes it (KeyboardEvent#key).
+ * @param {boolean} [release.pointer=false]  Close it when the pointer is released instead (anywhere, also after
+ *                                        the pointer left the button or the button was re-rendered).
  */
-export function showImagePeek({original, thumb, caption}, key="Shift") {
+export function showImagePeek({original, thumb, caption}, {key="Shift", pointer=false}={}) {
   hideImagePeek();
   const current = ++generation;
   const peek = element();
   const img = peek.querySelector("img");
   peek.querySelector("figcaption").textContent = caption;
   img.src = thumb ?? original;
+  game.tooltip?.deactivate();
   peek.showPopover();
 
   if ( thumb && (thumb !== original) ) {
@@ -70,7 +77,10 @@ export function showImagePeek({original, thumb, caption}, key="Shift") {
 
   open = new AbortController();
   const {signal} = open;
-  document.addEventListener("keyup", event => {
+  if ( pointer ) {
+    for ( const type of ["pointerup", "pointercancel"] ) document.addEventListener(type, hideImagePeek, {signal});
+  }
+  else document.addEventListener("keyup", event => {
     if ( event.key === key ) hideImagePeek();
   }, {signal});
   window.addEventListener("blur", hideImagePeek, {signal});

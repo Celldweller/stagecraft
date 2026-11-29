@@ -1,24 +1,22 @@
 /**
- * Stored tags: one world setting, path → tags, for stages and cards.
+ * Stored tags: path → tags, for stages and cards, in the GM data file "tags" (gm-data.mjs), so players never load
+ * them.
  *
- * - Read through `sanitizeTagMap`, so a hand-edited or damaged setting never reaches the UI unchecked.
- * - Writes go through `updateTags`, which merges a batch of changes into one setting write.
- * - Every change (also from another GM) fires TAGS_HOOK on all clients.
+ * - The file is cleaned on read (lib/gm-data.mjs), so a hand-edited or damaged file never reaches the UI unchecked.
+ * - Writes go through `updateTags`, which queues a batch of changes as one operation.
+ * - Every change (also from another GM) fires TAGS_HOOK on the GMs' clients.
  */
 import { MODULE_ID } from "./constants.mjs";
-import { getSetting, setSetting } from "./settings.mjs";
-import { normalizeTagList, parseTagOrder, sanitizeTagMap } from "./lib/tags.mjs";
+import { getSetting } from "./settings.mjs";
+import { changeGMData, getGMData } from "./gm-data.mjs";
+import { parseTagOrder } from "./lib/tags.mjs";
 
 /** Hook fired after the stored tags changed: `(tagMap)`. */
 export const TAGS_HOOK = `${MODULE_ID}.tagsUpdated`;
 
-/** @type {Record<string, string[]>|null}  Sanitised copy of the setting; null until first read. */
-let cache = null;
-
 /** @returns {Record<string, string[]>}  All tags by path. Do not modify; use `updateTags`. */
 export function getTagMap() {
-  cache ??= sanitizeTagMap(getSetting("tags"));
-  return cache;
+  return getGMData("tags").tags;
 }
 
 /**
@@ -52,25 +50,18 @@ export function getKnownTags() {
 }
 
 /**
- * Replace the tags of several files in one write. An empty list removes the file's entry.
- * GM only (world setting).
+ * Replace the tags of several files in one change. An empty list removes the file's entry. Applies at once; the
+ * file is saved in the background. GM only.
  * @param {Record<string, string[]>} changes  Path → new tags.
  * @returns {Promise<void>}
  */
 export async function updateTags(changes) {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
   // Null prototype, so a path named "__proto__" stays an ordinary key.
-  const next = Object.assign(Object.create(null), getTagMap());
-  for ( const [path, tags] of Object.entries(changes) ) {
-    const list = normalizeTagList(Array.isArray(tags) ? tags : []);
-    if ( list.length ) next[path] = list;
-    else delete next[path];
-  }
-  await setSetting("tags", next);
+  await changeGMData("tags", [{op: "tags", changes: Object.assign(Object.create(null), changes)}]);
 }
 
-/** Setting onChange: drop the cache and tell the UI. Runs on every client. */
+/** The tags or their display order changed: tell the UI. */
 export function onTagsChanged() {
-  cache = null;
   Hooks.callAll(TAGS_HOOK, getTagMap());
 }

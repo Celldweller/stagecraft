@@ -1,0 +1,29 @@
+{{!-- The stage variants of the session; a click shows one (SessionStrip#onShowStage). The ring and aria-current
+      mark the one on stage (SessionStrip#mark). No name below the image: it is in the tooltip and the label. A long
+      row pages with the pair of buttons before it, shown over its top end corner (SessionStrip#markPager). --}}
+<section class="session-strip-stages" aria-labelledby="{{idPrefix}}-stages-label"
+         {{#unless session}}hidden{{/unless}}>
+  <h2 class="session-strip-heading" id="{{idPrefix}}-stages-label">{{localize "STAGECRAFT.SessionStrip.Stages"}}</h2>
+  {{#if stages.length}}
+  <div class="session-strip-pager">
+    <button type="button" class="session-strip-page icon fa-solid fa-chevron-left" data-action="pageRow"
+            data-direction="-1" aria-label="{{@root.prevLabel}}" data-tooltip-text="{{@root.prevLabel}}" hidden></button>
+    <button type="button" class="session-strip-page icon fa-solid fa-chevron-right" data-action="pageRow"
+            data-direction="1" aria-label="{{@root.nextLabel}}" data-tooltip-text="{{@root.nextLabel}}" hidden></button>
+    <ul class="session-strip-row">
+      {{#each stages}}
+      <li class="session-strip-item stage">
+        <button type="button" id="{{../idPrefix}}-stage-{{@index}}" data-action="showStage" data-path="{{path}}"
+                aria-label="{{label}}" data-tooltip-text="{{tip}}">
+          <span class="session-strip-media" data-original="{{path}}">
+            {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid fa-image session-strip-dummy" aria-hidden="true"></i>{{/if}}
+          </span>
+        </button>
+      </li>
+      {{/each}}
+    </ul>
+  </div>
+  {{else}}
+  <p class="session-strip-none">{{stagesEmpty}}</p>
+  {{/if}}
+</section>

@@ -15,8 +15,10 @@
       <ul class="stage-filter-suggestions" id="{{idPrefix}}-suggestions" role="listbox"
           aria-label="{{localize "STAGECRAFT.Filter.Suggestions"}}" hidden></ul>
     </div>
-    <button type="button" class="icon fa-solid fa-sliders" popovertarget="{{idPrefix}}-scopes"
-            aria-label="{{localize "STAGECRAFT.Filter.Scopes"}}" data-tooltip="STAGECRAFT.Filter.Scopes"></button>
+    {{!-- Search scopes and sort order. Highlighted (like a switch that is on) while either differs from the
+          default; label and tooltip name both. State set by the browser (MediaBrowser#markViewButton). --}}
+    <button type="button" class="icon fa-solid fa-sliders stage-view-toggle{{#if view.active}} active{{/if}}"
+            popovertarget="{{idPrefix}}-scopes" aria-label="{{view.label}}" data-tooltip-text="{{view.label}}"></button>
     <div class="stage-filter-scopes" id="{{idPrefix}}-scopes" popover>
       <fieldset>
         <legend>{{localize "STAGECRAFT.Filter.ScopesLegend"}}</legend>
@@ -26,12 +28,47 @@
         </label>
         {{/each}}
       </fieldset>
+      {{#if viewFilters.length}}
+      <fieldset>
+        <legend>{{localize "STAGECRAFT.Filter.ShowLegend"}}</legend>
+        {{#each viewFilters}}
+        <label>
+          <input type="checkbox" name="viewFilter" value="{{key}}" {{#if checked}}checked{{/if}}> {{label}}
+        </label>
+        {{/each}}
+      </fieldset>
+      {{/if}}
+      <fieldset class="stage-sort">
+        <legend>{{localize "STAGECRAFT.Filter.SortLegend"}}</legend>
+        {{#each sort.modes}}
+        <div class="stage-sort-mode">
+          <label>
+            <input type="radio" name="sort" value="{{value}}" {{#if checked}}checked{{/if}}> {{label}}
+          </label>
+          {{#if prefixes}}
+          {{!-- Choosing a prefix also chooses "Grouped by". --}}
+          <select name="sortPrefix" aria-label="{{../sort.prefixLabel}}">
+            {{#each prefixes}}
+            <option value="{{value}}" {{#if selected}}selected{{/if}}>{{value}}</option>
+            {{/each}}
+          </select>
+          {{/if}}
+        </div>
+        {{/each}}
+      </fieldset>
     </div>
-    {{!-- Help on hover or focus; the same text reaches screen readers through the input's description. --}}
-    <button type="button" class="icon fa-solid fa-circle-info stage-browser-info"
-            aria-label="{{localize "STAGECRAFT.Browser.Info"}}" data-tooltip-html="{{infoTooltip}}"
+    {{!-- Says once what a new sort order is (the tiles are moved, not announced one by one). --}}
+    <p class="stagecraft-visually-hidden" data-role="sort-status" role="status"></p>
+    {{!-- Help on hover or focus; the same text reaches screen readers through the input's description. The button
+          also shows whether the GM data (tags, presets, dialogs, …) is saved: unchanged while saved, coloured while
+          changes wait, red with an exclamation mark after an error (then a click tries again); the tooltip and the
+          label say it in words. State set by the browser (MediaBrowser#markSaveState), no re-render. Only a change
+          to an error and back is announced. --}}
+    <button type="button" class="icon fa-solid fa-circle-info stage-browser-info" data-action="saveGMData"
+            data-state="loading" aria-label="{{localize "STAGECRAFT.Browser.Info"}}" data-tooltip-html="{{infoTooltip}}"
             data-tooltip-class="stagecraft-info-tooltip" data-tooltip-direction="DOWN"></button>
     <p class="stagecraft-visually-hidden" id="{{idPrefix}}-search-hint">{{filterHint}}</p>
+    <p class="stagecraft-visually-hidden" data-role="save-status" role="status"></p>
   </search>
   <div class="stage-browser-tools">
     {{#each headerActions}}
@@ -43,20 +80,40 @@
     {{#if positionPicker}}
     {{!-- Where the cards stand on the stage now shown: a small menu; the button shows the current position.
           State set by the browser (CardBrowser#markPosition), no re-render on change. --}}
-    <button type="button" class="card-position-toggle" popovertarget="{{idPrefix}}-positions"
+    <button type="button" class="header-picker-toggle card-position-toggle" popovertarget="{{idPrefix}}-positions"
             aria-label="{{positionPicker.label}}" data-tooltip-text="{{positionPicker.label}}">
       <i class="fa-solid fa-arrow-up" data-role="position-icon" aria-hidden="true"></i>
       <i class="fa-solid fa-caret-down" aria-hidden="true"></i>
     </button>
-    <div class="card-position-menu" id="{{idPrefix}}-positions" popover role="group"
+    <div class="header-picker-menu card-position-menu" id="{{idPrefix}}-positions" popover role="group"
          aria-label="{{positionPicker.label}}">
-      <p class="card-position-menu-title" data-role="position-title">{{positionPicker.label}}</p>
+      <p class="header-picker-title" data-role="position-title">{{positionPicker.label}}</p>
       {{#each positionPicker.options}}
       <button type="button" data-action="setStageCardPosition" data-position="{{value}}" aria-pressed="false">
         <i class="{{icon}}" aria-hidden="true"></i>
-        <span class="card-position-menu-label">{{label}}</span>
-        <span class="card-position-menu-default" hidden>{{../positionPicker.defaultLabel}}</span>
-        <i class="fa-solid fa-check card-position-menu-check" aria-hidden="true"></i>
+        <span class="header-picker-label">{{label}}</span>
+        <span class="header-picker-default" hidden>{{../positionPicker.defaultLabel}}</span>
+        <i class="fa-solid fa-check header-picker-check" aria-hidden="true"></i>
+      </button>
+      {{/each}}
+    </div>
+    {{/if}}
+    {{#if transitionPicker}}
+    {{!-- The stage transition (world setting, the same as in the module settings): a small menu like the card
+          position; the button's tooltip names the transition in force. State set by the browser
+          (StageBrowser#markTransition), no re-render on change. --}}
+    <button type="button" class="header-picker-toggle stage-transition-toggle" popovertarget="{{idPrefix}}-transitions"
+            aria-label="{{transitionPicker.label}}" data-tooltip-text="{{transitionPicker.label}}">
+      <i class="fa-solid fa-film" aria-hidden="true"></i>
+      <i class="fa-solid fa-caret-down" aria-hidden="true"></i>
+    </button>
+    <div class="header-picker-menu stage-transition-menu" id="{{idPrefix}}-transitions" popover role="group"
+         aria-label="{{transitionPicker.label}}">
+      <p class="header-picker-title">{{transitionPicker.label}}</p>
+      {{#each transitionPicker.options}}
+      <button type="button" data-action="setStageTransition" data-transition="{{value}}" aria-pressed="false">
+        <span class="header-picker-label">{{label}}</span>
+        <i class="fa-solid fa-check header-picker-check" aria-hidden="true"></i>
       </button>
       {{/each}}
     </div>

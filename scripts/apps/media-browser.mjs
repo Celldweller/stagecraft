@@ -8,6 +8,9 @@
  * - Tiles beyond the first screenful get `content-visibility: auto` (see styles/stagecraft.css).
  * - Filtering only toggles `hidden` on existing tiles (the stage browser also swaps the shown variant);
  *   it never re-renders the grid. The logic lives in lib/filter.mjs.
+ * - The sort order (lib/sort.mjs) is applied when the grid renders; a new choice moves the existing tiles instead
+ *   of re-rendering them. Grouped, a heading item stands before each group's first tile in the same list, so
+ *   selection, deferral and tag fitting work on the tiles as before.
  * - All file and folder names reach the DOM through escaped Handlebars output `{{ }}` only.
  * - DOM updates outside `_onRender` check `this.element?.isConnected`, not `this.rendered`: the latter is false
  *   while any part re-renders.
@@ -18,12 +21,18 @@ import { MODULE_ID } from "../constants.mjs";
 import { indexOf } from "../media-index.mjs";
 import { getSetting, setSetting } from "../settings.mjs";
 import {
-  chipId, collectFilterValues, exactFilter, matchesFilter, normalizeChips, normalizeScopes, parseFilterInput,
-  queryTerms, shownVariant, suggestFilters
+  DEFAULT_SCOPES, chipId, collectFilterValues, exactFilter, matchesFilter, normalizeChips, normalizeScopes,
+  parseFilterInput, queryTerms, shownVariant, suggestFilters
 } from "../lib/filter.mjs";
+import { SORT_MODES, groupPrefixes, isDefaultSort, normalizeSort, sortRecords } from "../lib/sort.mjs";
+import { readWindowPosition } from "../lib/window-position.mjs";
 import { splitTag, tagKind } from "../lib/tags.mjs";
-import { TAGS_HOOK } from "../tag-store.mjs";
+import { TAGS_HOOK, getTagOrder } from "../tag-store.mjs";
+import { getRecent } from "../recent.mjs";
+import { GM_DATA_STATE_HOOK, getGMDataState, retryGMData } from "../gm-data.mjs";
 import { TagEditor } from "./tag-editor.mjs";
+import { markRecordButton, toggleRecording } from "./session-logs.mjs";
+import { RECORDING_HOOK, SESSION_LOG_SETTING_HOOK } from "../session-log.mjs";
 import { TileTagFitter } from "./tile-tag-fit.mjs";
 import { hideImagePeek, showImagePeek } from "./image-peek.mjs";
 import {
@@ -82,6 +91,32 @@ export function clearImage(media) {
 }
 
 /**
+ * The save state of the GM data in words: the state, the kinds that are not saved, and what a click does.
+ * @param {"loading"|"error"|"pending"|"saved"} state
+ * @param {Record<string, {phase: string, lockReason: string|null, pending: number, saving: boolean,
+ *   failures: number}>} kinds
+ * @returns {{label: string, details: string[], click: string|null}}
+ */
+function saveStateText(state, kinds) {
+  const name = kind => game.i18n.localize(`STAGECRAFT.GMData.Kind.${kind}`);
+  const details = [];
+  for ( const [kind, k] of Object.entries(kinds) ) {
+    if ( k.phase === "locked" ) details.push(game.i18n.format("STAGECRAFT.GMData.Detail.locked", {kind: name(kind),
+      reason: k.lockReason ?? ""}));
+    else if ( k.failures ) details.push(game.i18n.format("STAGECRAFT.GMData.Detail.failed", {kind: name(kind),
+      count: k.failures}));
+    else if ( k.phase === "loading" ) details.push(game.i18n.format("STAGECRAFT.GMData.Detail.loading", {kind: name(kind)}));
+    else if ( k.pending || k.saving ) details.push(game.i18n.format("STAGECRAFT.GMData.Detail.pending", {kind: name(kind),
+      count: k.pending}));
+  }
+  return {
+    label: game.i18n.localize(`STAGECRAFT.GMData.State.${state}`),
+    details,
+    click: (state === "error") ? game.i18n.localize("STAGECRAFT.GMData.Click.error") : null
+  };
+}
+
+/**
  * Put an image into a tile's media box, or replace an earlier one. The image goes right after the dummy icon,
  * so it covers the icon once loaded and stays below the badge. Built with DOM properties, never HTML strings.
  * @param {HTMLElement} media
@@ -109,6 +144,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     position: {width: 960, height: 720},
     actions: {
       rescan: MediaBrowser.#onRescan,
+      resetWindow: MediaBrowser.#onResetWindow,
       toggleTile: MediaBrowser.#onToggleTile,
       pinChip: MediaBrowser.#onPinChip,
       removeChip: MediaBrowser.#onRemoveChip,
@@ -116,7 +152,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       clearSelection: MediaBrowser.#onClearSelection,
       selectAll: MediaBrowser.#onSelectAll,
       editTags: MediaBrowser.#onEditTags,
-      toggleHeaderSetting: MediaBrowser.#onToggleHeaderSetting
+      toggleHeaderSetting: MediaBrowser.#onToggleHeaderSetting,
+      saveGMData: MediaBrowser.#onSaveGMData,
+      toggleRecording: () => toggleRecording()
     }
   };
 
@@ -129,11 +167,17 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Search scopes offered in the scope popover. */
   static SCOPES = ["name", "variants", "tags", "folders"];
 
-  /** Open the single instance of this browser, or bring it to the front. */
+  /** Open the single instance of this browser, or bring it to the front. A new one opens where it was last left. */
   static open() {
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     if ( existing ) return existing.render({force: true});
-    return new this().render({force: true});
+    const position = readWindowPosition(getSetting(this.WINDOW_SETTING));
+    return new this(position ? {position} : {}).render({force: true});
+  }
+
+  /** Client setting with the place and size of this browser's window. */
+  static get WINDOW_SETTING() {
+    return (this.KIND === "cards") ? "cardBrowserWindow" : "stageBrowserWindow";
   }
 
   /** Current search query; kept across re-renders. */
@@ -165,6 +209,16 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Fits the tag labels of each tile into one line. */
   #tagFitter = new TileTagFitter();
+
+  /**
+   * The list "recently shown" the order is based on: taken when the browser opens and when a sort is chosen, so a
+   * switch while the browser is open does not move the tile under the pointer.
+   * @type {import("../lib/sort.mjs").RecentEntry[]|null}
+   */
+  #recent = null;
+
+  /** @type {{value: string|null, keys: string[]}[]}  Groups of the grid (empty unless grouped). */
+  #groups = [];
 
   /** @type {ReturnType<typeof collectFilterValues>}  Tags (and variants) with counts, for suggestions. */
   #filterValues = [];
@@ -224,18 +278,22 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     const keys = new Set((index?.locations ?? []).map(l => l.key));
     for ( const key of this.#selected ) if ( !keys.has(key) ) this.#selected.delete(key);
     this.#chips ??= this.#pinnedChips();
-    const {tiles, records} = this._prepareTiles(index, {selected: this.#selected});
-    this.#records = records;
+    const prepared = this._prepareTiles(index, {selected: this.#selected});
+    this.#records = prepared.records;
+    const tiles = this.#orderTiles(prepared.tiles);
     this.#renderedThumbState = thumbState(getThumbnailStatus());
-    this.#filterValues = collectFilterValues([...records.values()]);
+    this.#filterValues = collectFilterValues([...this.#records.values()]);
     const scopes = normalizeScopes(getSetting("searchScopes"));
     const pinned = new Set(this.#pinnedChips().map(chipId));
     return Object.assign(context, {
       idPrefix: this.idPrefix,
       searchPlaceholder: this._t("SearchPlaceholder"),
       filterHint: this._t("FilterHint"),
-      infoTooltip: this.#infoTooltip(index),
+      infoTooltip: this.#infoWithSaveState(this.#infoHelp = this.#infoTooltip(index), getGMDataState()),
       selectModeHint: this._t("SelectModeHint"),
+      view: this.#viewState(),
+      sort: this.#sortContext(),
+      peekLabel: game.i18n.localize("STAGECRAFT.Browser.Peek"),
       scopes: this.constructor.SCOPES.map(key => ({
         key, checked: scopes[key], label: game.i18n.localize(`STAGECRAFT.Filter.Scope.${key}`)
       })),
@@ -263,6 +321,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       selectedCount: this.#selected.size,
       selectionActions: this._selectionActions(),
       headerActions: this._headerActions(),
+      viewFilters: this._viewFilters(),
       headerToggles: this._headerToggles().map(t => ({...t, checked: Boolean(getSetting(t.setting)),
         tooltip: this.#toggleTooltip(t)})),
       showSelection: this.#selecting || (this.#selected.size > 0),
@@ -297,6 +356,28 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
     this._createContextMenu(() => this.#tileContextOptions(), ".stage-tile", {fixed: true});
+    // A click on a tag label of a tile adds that tag to the filter, instead of what a click on the tile does (show,
+    // select). Caught before Foundry's actions; the labels sit inside the tile button, so they are not buttons.
+    this.element.addEventListener("click", event => {
+      const label = event.target.closest?.(".stage-tile-tag[data-tag]");
+      if ( !label || !this.element.contains(label) ) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.#addTagFilter(label.dataset.tag);
+    }, {capture: true});
+    // Moved or resized by the GM: remember place and size for the next opening. Only the GM's own drag on the title
+    // bar or the resize handle counts, not the positioning when the window opens.
+    let framing = false;
+    this.element.addEventListener("pointerdown", event => {
+      const target = event.target;
+      framing = Boolean(target.closest?.(".window-resize-handle")
+        || (target.closest?.(".window-header") && !target.closest(".header-control")));
+    }, {capture: true});
+    this.element.addEventListener("pointerup", () => {
+      if ( !framing ) return;
+      framing = false;
+      this.#saveWindowPosition();
+    }, {capture: true});
     // Escape with a menu of the window open (search scopes, card position) closes only that menu: Foundry would
     // otherwise close the whole window, menu and all.
     this.element.addEventListener("keydown", event => {
@@ -313,9 +394,13 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       [TAGS_HOOK, () => this.render({parts: this._tagParts()})],
       [PINNED_HOOK, () => this.render({parts: ["filters"]})],
       [`${MODULE_ID}.collapseSidebarUpdated`, () => this.#markHeaderToggles()],
+      [GM_DATA_STATE_HOOK, state => this.#markSaveState(state)],
+      [RECORDING_HOOK, () => this.#markRecording()],
+      [SESSION_LOG_SETTING_HOOK, () => this.#markRecording()],
       ...this._browserHooks()
     ];
     this.#hookIds = hooks.map(([hook, fn]) => [hook, Hooks.on(hook, fn)]);
+    this.#markRecording();
     this.#loadThumbnails();
   }
 
@@ -335,7 +420,11 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @inheritDoc */
   async _onRender(context, options) {
     await super._onRender(context, options);
-    if ( options.parts.includes("header") ) this.#bindFilterInput();
+    if ( options.parts.includes("header") ) {
+      this.#bindFilterInput();
+      this.#markSaveState(getGMDataState(), {announce: false});
+    }
+    if ( options.parts.includes("grid") ) this.#renderGroups();
     this.#applyFilter();
     this.#showThumbnailProgress(getThumbnailStatus());
     this.element.classList.toggle("selecting", this.#selecting);
@@ -344,6 +433,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       if ( grid ) {
         this.#tagFitter.attach(grid, this.element.querySelector(".stage-browser-body"), EAGER_TILES);
         this.#bindVariantPreview(grid);
+        this.#bindTilePeek(grid);
       }
       else this.#tagFitter.detach();
       this._onRenderGrid();
@@ -353,12 +443,15 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @inheritDoc */
   _onClose(options) {
     super._onClose(options);
+    this.#saveState = null;
     this.#tagFitter.detach();
     hideImagePeek();
     this.#selected.clear();
     this.#anchor = null;
     this.#selecting = false;
     this.#chips = null;
+    this.#recent = null;
+    this.#groups = [];
     for ( const [hook, id] of this.#hookIds ) Hooks.off(hook, id);
     this.#hookIds = [];
   }
@@ -396,6 +489,226 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /* -------------------------------------------- */
+  /*  Sort order                                  */
+  /* -------------------------------------------- */
+
+  /** Client setting with this browser's sort choice. */
+  get #sortSetting() {
+    return (this.kind === "cards") ? "cardBrowserSort" : "stageBrowserSort";
+  }
+
+  /** @returns {string[]}  Prefixes offered for grouping: the tag order, then the others used by the tiles. */
+  #groupPrefixes() {
+    return groupPrefixes(getTagOrder(), [...this.#records.values()].flatMap(r => r.tags));
+  }
+
+  /**
+   * The sort in force: the stored choice, or "name" if it groups by a prefix that is not offered here (another
+   * world, a changed tag order). The prefix is spelled as offered.
+   * @returns {import("../lib/sort.mjs").SortChoice}
+   */
+  #sortChoice() {
+    const choice = normalizeSort(getSetting(this.#sortSetting));
+    const prefix = this.#groupPrefixes().find(p => p.toLowerCase() === choice.prefix.toLowerCase());
+    if ( choice.mode !== "group" ) return {...choice, prefix: prefix ?? choice.prefix};
+    return prefix ? {mode: "group", prefix} : {mode: "name", prefix: choice.prefix};
+  }
+
+  /** @returns {string}  The sort in force, as text ("Session, newest first", "Grouped by Location"). */
+  #sortLabel() {
+    const {mode, prefix} = this.#sortChoice();
+    return (mode === "group") ? game.i18n.format("STAGECRAFT.Filter.SortGrouped", {prefix})
+      : game.i18n.localize(`STAGECRAFT.Filter.Sort.${mode}`);
+  }
+
+  /** Data of the sort fieldset in the scope popover. */
+  #sortContext() {
+    const choice = this.#sortChoice();
+    return {
+      prefixLabel: game.i18n.localize("STAGECRAFT.Filter.SortPrefix"),
+      modes: SORT_MODES.map(mode => ({
+        value: mode,
+        label: game.i18n.localize(`STAGECRAFT.Filter.Sort.${mode}`),
+        checked: mode === choice.mode,
+        prefixes: (mode === "group")
+          ? this.#groupPrefixes().map(value => ({value, selected: value === choice.prefix})) : null
+      }))
+    };
+  }
+
+  /**
+   * State of the scope button: highlighted while the sort or the search scopes differ from the default; the label
+   * names the sort, and the scopes if they differ.
+   * @returns {{active: boolean, label: string}}
+   */
+  #viewState() {
+    const scopes = normalizeScopes(getSetting("searchScopes"));
+    const customScopes = Object.entries(DEFAULT_SCOPES).some(([key, value]) => scopes[key] !== value);
+    const parts = [
+      game.i18n.localize("STAGECRAFT.Filter.Scopes"),
+      game.i18n.format("STAGECRAFT.Filter.SortCurrent", {sort: this.#sortLabel()})
+    ];
+    if ( customScopes ) {
+      const on = this.constructor.SCOPES.filter(key => scopes[key])
+        .map(key => game.i18n.localize(`STAGECRAFT.Filter.Scope.${key}`));
+      parts.push(game.i18n.format("STAGECRAFT.Filter.ScopesCurrent", {
+        scopes: on.length ? on.join(", ") : game.i18n.localize("STAGECRAFT.Filter.ScopesNone")
+      }));
+    }
+    const filters = this._viewFilters().filter(f => f.checked);
+    if ( filters.length ) parts.push(filters.map(f => f.label).join(", "));
+    return {active: customScopes || !isDefaultSort(this.#sortChoice()) || (filters.length > 0),
+      label: parts.join(" · ")};
+  }
+
+  /** Save state last shown on the info button, to announce only a change to an error and back. */
+  #saveState = null;
+
+  /** The help part of the info tooltip (HTML), without the save state. */
+  #infoHelp = "";
+
+  /**
+   * The info tooltip with the save state of the GM data: first while something waits or failed, else last.
+   * @param {string} help  HTML.
+   * @param {ReturnType<typeof getGMDataState>} snapshot
+   * @returns {string}  HTML for `data-tooltip-html`.
+   */
+  #infoWithSaveState(help, {state, kinds}) {
+    const esc = foundry.utils.escapeHTML;
+    const {label, details, click} = saveStateText(state, kinds);
+    const items = [label, ...details, ...(click ? [click] : [])];
+    const section = `<section data-state="${esc(state)}"><h4>${esc(game.i18n.localize("STAGECRAFT.Settings.Groups.GMData"))}`
+      + `</h4><ul>${items.map(item => `<li>${esc(item)}</li>`).join("")}</ul></section>`;
+    return ((state === "error") || (state === "pending")) ? section + help : help + section;
+  }
+
+  /**
+   * Show on the info button whether the GM data is saved: its colour (and after an error its symbol), its label
+   * and its tooltip. Announces only a change to an error and back, not every change between "pending" and "saved".
+   * @param {ReturnType<typeof getGMDataState>} snapshot
+   * @param {{announce?: boolean}} [options]
+   */
+  #markSaveState(snapshot, {announce=true}={}) {
+    const button = this.element?.querySelector(".stage-browser-info");
+    if ( !button ) return;
+    const {state} = snapshot;
+    button.dataset.state = state;
+    button.classList.toggle("fa-circle-info", state !== "error");
+    button.classList.toggle("fa-circle-exclamation", state === "error");
+    const info = game.i18n.localize("STAGECRAFT.Browser.Info");
+    const quiet = (state === "saved") || (state === "loading");
+    button.setAttribute("aria-label", quiet ? info : `${info} – ${saveStateText(state, snapshot.kinds).label}`);
+    button.dataset.tooltipHtml = this.#infoWithSaveState(this.#infoHelp, snapshot);
+    const previous = this.#saveState;
+    this.#saveState = state;
+    if ( !announce || (previous === null) || ((state === "error") === (previous === "error")) ) return;
+    if ( (state !== "error") && (state !== "saved") ) return;
+    const status = this.element.querySelector("[data-role=save-status]");
+    if ( status ) status.textContent = game.i18n.localize(`STAGECRAFT.GMData.Announce.${state}`);
+  }
+
+  /** Show the state of the scope button without re-rendering the header (its popover may be open). */
+  #markViewButton() {
+    const button = this.element?.querySelector(".stage-view-toggle");
+    if ( !button ) return;
+    const {active, label} = this.#viewState();
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-label", label);
+    button.dataset.tooltipText = label;
+  }
+
+  /**
+   * Sort the records and remember the groups.
+   * @returns {import("../lib/filter.mjs").FilterRecord[][]}  The records of each section, in order.
+   */
+  #sortSections() {
+    this.#recent ??= getRecent(this.kind);
+    const {grouped, sections} = sortRecords([...this.#records.values()], this.#sortChoice(), {recent: this.#recent});
+    this.#groups = grouped ? sections.map(s => ({value: s.value, keys: s.records.map(r => r.key)})) : [];
+    return sections.map(s => s.records);
+  }
+
+  /**
+   * Put the prepared tiles into the sort order; the first screenful renders without deferral.
+   * @param {object[]} tiles
+   * @returns {object[]}
+   */
+  #orderTiles(tiles) {
+    const byKey = new Map(tiles.map(tile => [tile.key, tile]));
+    const ordered = this.#sortSections().flat().map(record => byKey.get(record.key)).filter(Boolean);
+    ordered.forEach((tile, i) => tile.deferred = i >= EAGER_TILES);
+    return ordered;
+  }
+
+  /** Insert the group headings into the grid (none unless grouped); their counts follow the filter. */
+  #renderGroups() {
+    const grid = this.element.querySelector(".stage-browser-grid");
+    if ( !grid ) return;
+    for ( const heading of grid.querySelectorAll(".stage-group-heading") ) heading.remove();
+    const {prefix} = this.#sortChoice();
+    for ( const group of this.#groups ) {
+      const first = grid.querySelector(`.stage-tile[data-key="${CSS.escape(group.keys[0] ?? "")}"]`);
+      if ( !first ) continue;
+      const item = document.createElement("li");
+      item.className = "stage-group-heading";
+      const heading = document.createElement("h2");
+      const label = document.createElement("span");
+      label.textContent = group.value ?? game.i18n.format("STAGECRAFT.Filter.GroupNone", {prefix});
+      const count = document.createElement("span");
+      count.className = "stage-group-count";
+      heading.append(label, count);
+      item.append(heading);
+      grid.insertBefore(item, first);
+    }
+  }
+
+  /** Hide the headings of groups without a visible tile and show each group's visible count. */
+  #updateGroupHeadings() {
+    const grid = this.element.querySelector(".stage-browser-grid");
+    if ( !grid ) return;
+    let heading = null;
+    let count = 0;
+    const close = () => {
+      if ( !heading ) return;
+      heading.hidden = count === 0;
+      heading.querySelector(".stage-group-count").textContent = String(count);
+    };
+    for ( const item of grid.children ) {
+      if ( item.classList.contains("stage-group-heading") ) {
+        close();
+        heading = item;
+        count = 0;
+      }
+      else if ( !item.hidden ) count++;
+    }
+    close();
+  }
+
+  /** A sort was chosen: store it, move the tiles into the new order, say so once. */
+  async #onSortChange() {
+    const mode = this.element.querySelector("input[name=sort]:checked")?.value;
+    const prefix = this.element.querySelector("select[name=sortPrefix]")?.value;
+    await setSetting(this.#sortSetting, normalizeSort({mode, prefix}));
+    if ( !this.element?.isConnected ) return;
+    this.#recent = getRecent(this.kind);
+    const grid = this.element.querySelector(".stage-browser-grid");
+    if ( grid ) {
+      const tiles = new Map([...grid.querySelectorAll(".stage-tile[data-key]")].map(t => [t.dataset.key, t]));
+      const ordered = this.#sortSections().flat().map(record => tiles.get(record.key)).filter(Boolean);
+      // Moving each tile to the end in order; moveBefore keeps state such as focus where supported.
+      const move = Object.hasOwn(Element.prototype, "moveBefore") ? t => grid.moveBefore(t, null) : t => grid.append(t);
+      for ( const tile of ordered ) move(tile);
+      ordered.forEach((tile, i) => tile.classList.toggle("deferred", i >= EAGER_TILES));
+      this.#renderGroups();
+      this.#applyFilter();
+      this.element.querySelector(".stage-browser-body")?.scrollTo({top: 0});
+    }
+    this.#markViewButton();
+    const status = this.element.querySelector("[data-role=sort-status]");
+    if ( status ) status.textContent = game.i18n.format("STAGECRAFT.Filter.SortStatus", {sort: this.#sortLabel()});
+  }
+
+  /* -------------------------------------------- */
   /*  Filter bar                                  */
   /* -------------------------------------------- */
 
@@ -425,8 +738,25 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         scopes[box.value] = box.checked;
         setSetting("searchScopes", scopes);
         this.#applyFilter();
+        this.#markViewButton();
       });
     }
+    for ( const box of this.element.querySelectorAll("input[name=viewFilter]") ) {
+      box.addEventListener("change", () => {
+        this._setViewFilter(box.value, box.checked);
+        this.#applyFilter();
+        this.#markViewButton();
+      });
+    }
+    for ( const radio of this.element.querySelectorAll("input[name=sort]") ) {
+      radio.addEventListener("change", () => this.#onSortChange());
+    }
+    this.element.querySelector("select[name=sortPrefix]")?.addEventListener("change", () => {
+      // Choosing a prefix means grouping by it.
+      const group = this.element.querySelector("input[name=sort][value=group]");
+      if ( group ) group.checked = true;
+      this.#onSortChange();
+    });
   }
 
   /**
@@ -529,6 +859,17 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
+   * Add a tag to the current filter (click on a tile's tag label). The other chips and the typed text stay.
+   * @param {string} tag
+   */
+  #addTagFilter(tag) {
+    const chip = {type: "tag", value: tag};
+    if ( !tag || this.#chips.some(c => chipId(c) === chipId(chip)) ) return;
+    this.#chips.push(chip);
+    this.render({parts: ["filters"]});
+  }
+
+  /**
    * Remove a chip from the current filter. A pinned chip stays pinned and is set again next time.
    * @this {MediaBrowser}
    * @param {PointerEvent} event
@@ -591,6 +932,48 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
+   * The magnifier button of a tile shows the tile's image large while it is held: the left mouse button (closes on
+   * release anywhere) or Space with the button focused (closes on keyup). The pointer press is not turned into a
+   * focus change, and Space does not reach Foundry's keybindings (Space pauses the game). Delegated on the grid,
+   * which is new on every render.
+   * @param {HTMLElement} grid
+   */
+  #bindTilePeek(grid) {
+    const peekButton = event => event.target.closest?.(".stage-tile-peek") ?? null;
+    grid.addEventListener("pointerdown", event => {
+      const button = peekButton(event);
+      if ( !button || (event.button !== 0) ) return;
+      event.preventDefault();
+      this.#peekTile(button.closest(".stage-tile"), {pointer: true});
+    });
+    // Only the keydown is kept from Foundry (the pause binding acts on it) and from the button (no click on keyup);
+    // the keyup has to reach the document, where the preview listens for it.
+    grid.addEventListener("keydown", event => {
+      if ( (event.key !== " ") || !peekButton(event) ) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if ( !event.repeat ) this.#peekTile(event.target.closest(".stage-tile"), {key: " "});
+    });
+  }
+
+  /**
+   * Show a tile's image large: the variant the tile shows (the base variant, or the one a variant chip asks for).
+   * @param {HTMLElement|null} tile
+   * @param {{key?: string, pointer?: boolean}} release  What closes the preview (see showImagePeek).
+   */
+  #peekTile(tile, release) {
+    const record = this.#records.get(tile?.dataset.key);
+    const path = tile?.querySelector(".stage-tile-preview")?.dataset.path;
+    if ( !record || !path ) return;
+    const variant = (record.variants.length > 1) ? record.variants.find(v => v.path === path) : null;
+    showImagePeek({
+      original: path,
+      thumb: this._tileImage(path),
+      caption: variant ? `${record.name} – ${variant.label}` : record.name
+    }, release);
+  }
+
+  /**
    * Show a variant's image in a tile without changing what the tile selects; null shows the tile's variant again.
    * @param {HTMLElement|null} tile
    * @param {string|null} path
@@ -639,7 +1022,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     const tiles = this.element.querySelectorAll(".stage-tile[data-key]");
     for ( const tile of tiles ) {
       const record = this.#records.get(tile.dataset.key);
-      const match = Boolean(record) && matchesFilter(record, filter);
+      const match = Boolean(record) && matchesFilter(record, filter) && this._matchesTile(record);
       tile.hidden = !match;
       if ( !match ) continue;
       shown++;
@@ -649,7 +1032,35 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     // While a rescan runs, the count says so (the button is in the window menu, where nothing shows progress).
     if ( status ) status.textContent = this.#scanning ? game.i18n.localize("STAGECRAFT.Browser.Scanning")
       : this._t("Count", {shown, total: tiles.length});
+    this.#updateGroupHeadings();
     this._onFilterApplied(filter);
+  }
+
+  /**
+   * Switches of the subclass in the filter menu, under "Show" (e.g. only cards with an unknown name).
+   * @returns {{key: string, label: string, checked: boolean}[]}  `label` is localized.
+   * @protected
+   */
+  _viewFilters() {
+    return [];
+  }
+
+  /**
+   * A switch of `_viewFilters` was changed in the filter menu.
+   * @param {string} key
+   * @param {boolean} checked
+   * @protected
+   */
+  _setViewFilter(key, checked) {}
+
+  /**
+   * A filter of the subclass on top of chips and free text.
+   * @param {import("../lib/filter.mjs").FilterRecord} record
+   * @returns {boolean}
+   * @protected
+   */
+  _matchesTile(record) {
+    return true;
   }
 
   /**
@@ -716,6 +1127,21 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
+   * The record button of the session log in the title bar (between ⋮ and ×), so it shows in every state of the
+   * window, minimised too. Rendered once with the frame; hidden while the setting is off (#markRecording).
+   * @override
+   */
+  _getFrameButtons(options) {
+    return [...super._getFrameButtons(options), {action: "toggleRecording",
+      icon: "fa-solid fa-circle stagecraft-record", label: "STAGECRAFT.SessionLog.Button"}];
+  }
+
+  /** The record button: shown with the setting, pressed and red while recording. */
+  #markRecording() {
+    markRecordButton(this.element?.querySelector(".window-header .stagecraft-record") ?? null);
+  }
+
+  /**
    * The window menu (⋮): "Rescan" first, then Foundry's entries. Built anew on every opening, so the label follows
    * a rescan in progress.
    * @inheritDoc
@@ -723,7 +1149,26 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   _getHeaderControls() {
     return [{action: "rescan", icon: "fa-solid fa-arrows-rotate",
       label: this.#scanning ? "STAGECRAFT.Browser.Scanning" : "STAGECRAFT.Browser.Rescan"},
+    {action: "resetWindow", icon: "fa-solid fa-window-restore", label: "STAGECRAFT.Browser.ResetWindow"},
     ...super._getHeaderControls()];
+  }
+
+  /** Store the window's place and size (not while minimized: then only the title bar shows). */
+  #saveWindowPosition() {
+    if ( this.minimized ) return;
+    const position = readWindowPosition(this.position);
+    if ( position ) setSetting(this.constructor.WINDOW_SETTING, position).catch(err => console.error(err));
+  }
+
+  /**
+   * Back to the default size, centered, and forget the stored place.
+   * @this {MediaBrowser}
+   */
+  static async #onResetWindow() {
+    await this.maximize();
+    await setSetting(this.constructor.WINDOW_SETTING, null);
+    const {width, height} = {...MediaBrowser.DEFAULT_OPTIONS.position, ...this.constructor.DEFAULT_OPTIONS.position};
+    this.setPosition({width, height, left: undefined, top: undefined});
   }
 
   /**
@@ -772,6 +1217,20 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
    * @param {PointerEvent} event
    * @param {HTMLButtonElement} target
    */
+  /**
+   * Click on the info button: after an error, try saving (or loading) the GM data again; otherwise nothing (the
+   * button shows its tooltip).
+   * @this {MediaBrowser}
+   */
+  static async #onSaveGMData() {
+    if ( getGMDataState().state !== "error" ) return;
+    try {
+      await retryGMData();
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
+  }
+
   static async #onToggleHeaderSetting(event, target) {
     const setting = target.dataset.setting;
     if ( !this._headerToggles().some(t => t.setting === setting) ) return;

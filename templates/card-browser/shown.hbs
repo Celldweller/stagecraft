@@ -41,7 +41,7 @@
             popovertarget="{{idPrefix}}-history" aria-label="{{historyLabel}}" data-tooltip-text="{{historyHint}}"
             {{#unless history.length}}disabled{{/unless}}></button>
     <div class="card-history-menu" id="{{idPrefix}}-history" popover role="group" aria-label="{{historyLabel}}">
-      <p class="card-position-menu-title">{{historyLabel}}</p>
+      <p class="header-picker-title">{{historyLabel}}</p>
       {{#each history}}
       <div class="card-history-entry">
         <button type="button" class="card-history-restore" data-action="restoreHistory" data-index="{{index}}"
@@ -90,7 +90,7 @@
             {{#unless anyShown}}disabled{{/unless}}></button>
     <button type="button" class="card-strip-main" data-action="removeAllCards" data-tooltip="STAGECRAFT.Cast.RemoveAllHint"
             {{#if stripEmpty}}disabled{{/if}}>
-      <i class="fa-solid fa-xmark" aria-hidden="true"></i> {{localize "STAGECRAFT.Cast.RemoveAll"}}
+      <i class="fa-solid fa-xmark" aria-hidden="true"></i> {{localize "STAGECRAFT.CardBrowser.EndDialog"}}
     </button>
     {{/if}}
   </div>

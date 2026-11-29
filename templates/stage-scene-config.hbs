@@ -1,13 +1,8 @@
 <div class="stage-scene-config-body">
   <p class="stage-scene-note">{{localize "STAGECRAFT.StageScene.Hint"}}</p>
-  {{#if current}}
-  <p>
-    {{localize "STAGECRAFT.StageScene.Current"}} <strong>{{current.name}}</strong>
-    {{#if current.active}}({{localize "STAGECRAFT.StageScene.Active"}}){{else}}({{localize "STAGECRAFT.StageScene.Inactive"}}){{/if}}
-  </p>
-  {{else}}
+  {{#unless current}}
   <p class="stage-scene-warning">{{localize "STAGECRAFT.StageScene.None"}}</p>
-  {{/if}}
+  {{/unless}}
   <div class="form-group">
     <label for="stagecraft-stage-scene-select">{{localize "STAGECRAFT.StageScene.Label"}}</label>
     <div class="form-fields">

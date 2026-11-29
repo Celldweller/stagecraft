@@ -1,0 +1,36 @@
+{{!-- The recordings of the session log at the GM data's place, newest first, each with its downloads; the running
+      one is marked. Names and sessions reach the page through escaped output only. --}}
+<div class="session-logs-body">
+  <p class="session-logs-hint">{{hint}}</p>
+  {{#if error}}<p class="session-logs-none" role="alert">{{error}}</p>{{/if}}
+  {{#if empty}}<p class="session-logs-none">{{localize "STAGECRAFT.SessionLog.ListEmpty"}}</p>{{/if}}
+  {{#if logs.length}}
+  <ul class="session-logs-list">
+    {{#each logs}}
+    <li class="session-logs-item" data-name="{{name}}">
+      <div>
+        <div class="session-logs-title">
+          {{date}} {{times}}{{#if session}} · {{session}}{{/if}}
+          {{#if running}}<span class="session-logs-running"><i class="fa-solid fa-circle" aria-hidden="true"></i>
+            {{localize "STAGECRAFT.SessionLog.Running"}}</span>{{/if}}
+        </div>
+        <div class="session-logs-meta">
+          {{#if unreadable}}{{localize "STAGECRAFT.SessionLog.Unreadable"}}{{else}}{{duration}} · {{events}}{{/if}}
+          · {{name}}.json
+        </div>
+      </div>
+      {{#unless unreadable}}
+      <div class="session-logs-actions">
+        <button type="button" data-action="download" data-format="markdown">
+          <i class="fa-solid fa-file-lines" aria-hidden="true"></i> {{localize "STAGECRAFT.SessionLog.Markdown.Label"}}
+        </button>
+        <button type="button" data-action="download" data-format="json">
+          <i class="fa-solid fa-file-code" aria-hidden="true"></i> {{localize "STAGECRAFT.SessionLog.JSON"}}
+        </button>
+      </div>
+      {{/unless}}
+    </li>
+    {{/each}}
+  </ul>
+  {{/if}}
+</div>

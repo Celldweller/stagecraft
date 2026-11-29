@@ -1,5 +1,6 @@
 /**
  * A text input as a combobox with a suggestion list, shared by the tag editor and the dialog properties (tags).
+ * While open, the list follows its input when a container around it scrolls.
  * Typing filters, a click on the input opens the list, arrow keys move, Enter takes the
  * highlighted suggestion (or hands the typed text to the window), Esc closes the list without closing the window.
  *
@@ -46,6 +47,16 @@ export class SuggestionList {
 
   /** Highlighted suggestion; -1 = none. */
   #active = -1;
+
+  /** While the list is open: keeps it at its input when a container of the input scrolls. */
+  #onScroll = event => {
+    // The window closed while the list was open: stop listening.
+    if ( !this.input.isConnected ) {
+      document.removeEventListener("scroll", this.#onScroll, {capture: true});
+      return;
+    }
+    if ( event.target !== this.list ) this.#position();
+  };
 
   /** @returns {Suggestion[]}  The suggestions shown now. */
   get suggestions() {
@@ -155,10 +166,17 @@ export class SuggestionList {
     const open = options.length > 0;
     input.setAttribute("aria-expanded", String(open));
     if ( open ) {
-      if ( !list.matches(":popover-open") ) list.showPopover();
+      if ( !list.matches(":popover-open") ) {
+        list.showPopover();
+        // Scroll events do not bubble; capturing on the document sees those of every scrolling container.
+        document.addEventListener("scroll", this.#onScroll, {capture: true, passive: true});
+      }
       this.#position();
     }
-    else if ( list.matches(":popover-open") ) list.hidePopover();
+    else if ( list.matches(":popover-open") ) {
+      list.hidePopover();
+      document.removeEventListener("scroll", this.#onScroll, {capture: true});
+    }
     if ( this.#active >= 0 ) {
       input.setAttribute("aria-activedescendant", options[this.#active].id);
       options[this.#active].scrollIntoView({block: "nearest"});

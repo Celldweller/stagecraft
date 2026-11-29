@@ -1,7 +1,7 @@
 /**
  * View lock on the stage scene (replaces Lock View for this use): the image fits the screen, panning and zooming
  * are locked, and a window resize fits it again. Applies to players; the GM can switch it on for themselves
- * ("player view" in the token controls).
+ * ("player view" in the Stagecraft controls).
  *
  * Only public values and hooks are used (checked in 14.370, client/canvas/board.mjs), no core method is replaced:
  * - Zoom: `CONFIG.Canvas.minZoom` and `maxZoom` become accessors. While the lock applies they both return the fit
@@ -20,8 +20,23 @@ export const PLAYER_VIEW_HOOK = `${MODULE_ID}.playerViewChanged`;
 /** Values assigned to the zoom limits by core or other modules; returned while the lock does not apply. */
 const assigned = {minZoom: undefined, maxZoom: undefined};
 
-/** Whether the GM looks at the stage scene like a player. Per session, off by default. */
-let playerView = false;
+/**
+ * Kept in the tab's session storage: a reload (F5, or a setting that makes Foundry reload) keeps the player view, a
+ * new tab or the next session starts without it.
+ */
+const PLAYER_VIEW_KEY = `${MODULE_ID}.playerView`;
+
+/** Whether the GM looks at the stage scene like a player. Off by default; see PLAYER_VIEW_KEY. */
+let playerView = readPlayerView();
+
+/** @returns {boolean} */
+function readPlayerView() {
+  try {
+    return globalThis.sessionStorage?.getItem(PLAYER_VIEW_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Whether the lock applies to the scene the canvas shows (or is drawing).
@@ -46,6 +61,12 @@ export function isPlayerView() {
  */
 export function setPlayerView(active) {
   playerView = Boolean(active);
+  try {
+    if ( playerView ) sessionStorage.setItem(PLAYER_VIEW_KEY, "1");
+    else sessionStorage.removeItem(PLAYER_VIEW_KEY);
+  } catch {
+    // Storage blocked: the player view still works, it is only not kept over a reload.
+  }
   Hooks.callAll(PLAYER_VIEW_HOOK, playerView);
   refreshView();
 }
