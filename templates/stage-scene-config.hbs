@@ -14,6 +14,21 @@
       </select>
     </div>
   </div>
+  {{#if vision}}
+  <section class="stage-scene-vision" aria-labelledby="stagecraft-vision-heading">
+    <h3 id="stagecraft-vision-heading">{{localize "STAGECRAFT.TokenVision.Heading"}}</h3>
+    {{#if vision.hidden}}
+    <p class="stage-scene-warning">{{localize "STAGECRAFT.TokenVision.On"}}</p>
+    <div class="stage-scene-actions">
+      <button type="button" data-action="disableTokenVision">
+        <i class="fa-solid fa-eye" aria-hidden="true"></i> {{localize "STAGECRAFT.TokenVision.Disable"}}
+      </button>
+    </div>
+    {{else}}
+    <p>{{localize "STAGECRAFT.TokenVision.Off"}}</p>
+    {{/if}}
+  </section>
+  {{/if}}
   {{#if lockView}}
   <section class="stage-scene-lockview" aria-labelledby="stagecraft-lockview-heading">
     <h3 id="stagecraft-lockview-heading">{{localize "STAGECRAFT.LockView.Heading"}}</h3>

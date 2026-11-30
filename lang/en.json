@@ -435,6 +435,18 @@
       "Notice": "Lock View locks the stage scene and can conflict with Stagecraft's view lock.",
       "Check": "Check"
     },
+    "TokenVision": {
+      "Heading": "Players' view",
+      "On": "Token Vision is on. The scene has no tokens, so the players see only black.",
+      "Off": "Token Vision is off: the players see the whole stage.",
+      "Disable": "Turn off Token Vision",
+      "Notice": "Token Vision is on in the stage scene “{name}”: the players see only black.",
+      "Short": "Players see nothing",
+      "DisableShort": "Token Vision off",
+      "Tip": "Token Vision is on in the stage scene. The scene has no tokens, so the players see only black.",
+      "Shown": "Token Vision is on in the stage scene: the players do not see the stage. Turn it off in the stage browser, the session strip or the window “Stage scene”.",
+      "Disabled": "Token Vision turned off in the scene “{name}”."
+    },
     "Controls": {
       "Title": "Stagecraft"
     },

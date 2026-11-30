@@ -435,6 +435,18 @@
       "Notice": "Lock View sperrt die Stage-Szene und kann mit der Ansichtssperre von Stagecraft kollidieren.",
       "Check": "Prüfen"
     },
+    "TokenVision": {
+      "Heading": "Sicht der Spieler",
+      "On": "Token Vision ist an. Die Szene hat keine Tokens, deshalb sehen die Spieler nur Schwarz.",
+      "Off": "Token Vision ist aus: Die Spieler sehen die ganze Stage.",
+      "Disable": "Token Vision ausschalten",
+      "Notice": "In der Stage-Szene „{name}“ ist Token Vision an: Die Spieler sehen nur Schwarz.",
+      "Short": "Spieler sehen nichts",
+      "DisableShort": "Token Vision aus",
+      "Tip": "Token Vision ist in der Stage-Szene an. Die Szene hat keine Tokens, deshalb sehen die Spieler nur Schwarz.",
+      "Shown": "Token Vision ist in der Stage-Szene an: Die Spieler sehen die Stage nicht. Ausschalten im Stage-Browser, in der Session-Leiste oder im Fenster „Stage-Szene“.",
+      "Disabled": "Token Vision in der Szene „{name}“ ausgeschaltet."
+    },
     "Controls": {
       "Title": "Stagecraft"
     },

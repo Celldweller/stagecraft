@@ -34,7 +34,8 @@ import { resolveDialog } from "../lib/dialogs.mjs";
 import { CARDS_HOOK, getShownCards, removeAllCards, toggleShownCard } from "../card-layer.mjs";
 import { DRAFT_HOOK, getDraft, isPlanning, toggleDraftCard } from "../card-draft.mjs";
 import {
-  STAGE_NAMES_HOOK, STAGE_SCENE_HOOK, STAGE_SWITCH_HOOK, getCurrentStage, getStageNames, getSwitchingPath, switchStage
+  STAGE_NAMES_HOOK, STAGE_SCENE_HOOK, STAGE_SWITCH_HOOK, disableTokenVision, getCurrentStage, getStageNames,
+  getSwitchingPath, hidesStage, switchStage
 } from "../stage-scene.mjs";
 import {
   THUMBNAILS_HOOK, getThumbnailStatus, getTileImage, loadThumbnails, requestThumbnails
@@ -115,7 +116,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       toggleCardBrowser: SessionStrip.#onToggleBrowser,
       endDialog: SessionStrip.#onEndDialog,
       toggleRecording: () => toggleRecording(),
-      pageRow: SessionStrip.#onPageRow
+      pageRow: SessionStrip.#onPageRow,
+      disableTokenVision: SessionStrip.#onDisableTokenVision
     }
   };
 
@@ -512,6 +514,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const endDialog = this.element.querySelector("[data-action=endDialog]");
     if ( endDialog ) endDialog.disabled = !live.cards.length;
+    const vision = this.element.querySelector(".session-strip-vision");
+    if ( vision ) vision.hidden = !hidesStage();
     markRecordButton(this.element.querySelector("[data-action=toggleRecording]"));
   }
 
@@ -600,6 +604,15 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       if ( selected && focus ) button.focus();
     }
     await this.render({parts: ["panel"]});
+  }
+
+  /** Turn token vision of the stage scene off. @this {SessionStrip} */
+  static async #onDisableTokenVision() {
+    try {
+      await disableTokenVision();
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
   }
 
   /**

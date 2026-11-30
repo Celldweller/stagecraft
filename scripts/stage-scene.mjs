@@ -48,6 +48,9 @@ let latestSwitch = 0;
 /** Path of the switch in progress, or null. */
 let switching = null;
 
+/** Whether this session already warned, on a switch, that token vision hides the stage (once per session). */
+let warnedHidden = false;
+
 /** @returns {Scene|null}  The configured stage scene, if it still exists. */
 export function getStageScene() {
   const id = String(getSetting("stageScene") ?? "");
@@ -136,6 +139,32 @@ export async function resetLockView() {
   const scene = getStageScene();
   if ( !scene ) return;
   await scene.update({flags: {[LOCK_VIEW_ID]: {locks: _del, autoscale: _del, forceInitialView: _del}}});
+}
+
+/* -------------------------------------------- */
+/*  Token vision                                */
+/* -------------------------------------------- */
+
+/**
+ * Whether a scene hides the stage from the players: with token vision on, players see only what their tokens see,
+ * and the stage scene has no tokens, so they see black. The stage browser, the session strip and the window "Stage
+ * scene" warn about it; the stage scene hook (`stageSceneUpdated`) tells them when it changes.
+ * @param {Scene|null} [scene]
+ * @returns {boolean}
+ */
+export function hidesStage(scene=getStageScene()) {
+  return Boolean(scene?.tokenVision);
+}
+
+/**
+ * Turn token vision off in a scene (by default the stage scene) and say so. GM only.
+ * @param {Scene|null} [scene]
+ */
+export async function disableTokenVision(scene=getStageScene()) {
+  if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
+  if ( !hidesStage(scene) ) return;
+  await scene.update({tokenVision: false});
+  ui.notifications.info(game.i18n.format("STAGECRAFT.TokenVision.Disabled", {name: scene.name}));
 }
 
 /* -------------------------------------------- */
@@ -395,6 +424,10 @@ export async function switchStage(path, {endDialog}={}) {
     console.log(`${MODULE_ID} | Stage scene updated after ${Math.round(performance.now() - started)} ms`);
     endDialog ??= getSetting("cardsOnStageSwitch") === "end";
     Hooks.callAll(`${MODULE_ID}.stageSelected`, path, {endDialog});
+    if ( hidesStage(scene) && !warnedHidden ) {
+      warnedHidden = true;
+      ui.notifications.warn(game.i18n.localize("STAGECRAFT.TokenVision.Shown"));
+    }
     return true;
   } finally {
     if ( request === latestSwitch ) {

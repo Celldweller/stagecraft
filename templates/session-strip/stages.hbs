@@ -3,7 +3,15 @@
       row pages with the pair of buttons before it, shown over its top end corner (SessionStrip#markPager). --}}
 <section class="session-strip-stages" aria-labelledby="{{idPrefix}}-stages-label"
          {{#unless session}}hidden{{/unless}}>
-  <h2 class="session-strip-heading" id="{{idPrefix}}-stages-label">{{localize "STAGECRAFT.SessionStrip.Stages"}}</h2>
+  {{!-- Next to the heading: a warning while token vision of the stage scene hides the stage from the players
+        (SessionStrip#mark shows or hides it). --}}
+  <div class="session-strip-stages-head">
+    <h2 class="session-strip-heading" id="{{idPrefix}}-stages-label">{{localize "STAGECRAFT.SessionStrip.Stages"}}</h2>
+    <p class="session-strip-vision" data-tooltip-text="{{localize "STAGECRAFT.TokenVision.Tip"}}" hidden>
+      <span><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{localize "STAGECRAFT.TokenVision.Short"}}</span>
+      <button type="button" data-action="disableTokenVision">{{localize "STAGECRAFT.TokenVision.DisableShort"}}</button>
+    </p>
+  </div>
   {{#if stages.length}}
   <div class="session-strip-pager">
     <button type="button" class="session-strip-page icon fa-solid fa-chevron-left" data-action="pageRow"

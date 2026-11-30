@@ -15,9 +15,9 @@ import { TagReview } from "./tag-review.mjs";
 import { DISMISSED_HOOK, getTagReview } from "../tag-review.mjs";
 import { StageSceneConfig } from "./stage-scene-config.mjs";
 import {
-  STAGE_NAMES_HOOK, STAGE_SCENE_HOOK, STAGE_SWITCH_HOOK, currentEntry, getCurrentStage, getStageColors,
-  getStageNames, getLockViewConflicts, getStageScene, getSwitchingPath, setStageColors, setStageName,
-  switchStage
+  STAGE_NAMES_HOOK, STAGE_SCENE_HOOK, STAGE_SWITCH_HOOK, currentEntry, disableTokenVision, getCurrentStage,
+  getStageColors, getStageNames, getLockViewConflicts, getStageScene, getSwitchingPath, hidesStage, setStageColors,
+  setStageName, switchStage
 } from "../stage-scene.mjs";
 import { PRESET_HOOK, getLightPresets, hasUnsavedPreset, presetKey } from "../light-presets.mjs";
 import { askEndDialog, confirmLights, saveStagePreset } from "./stage-prompts.mjs";
@@ -63,6 +63,7 @@ export class StageBrowser extends MediaBrowser {
       renameStage: StageBrowser.#onRenameStage,
       renameSelection: StageBrowser.#onRenameSelection,
       activateStageScene: StageBrowser.#onActivateStageScene,
+      disableTokenVision: StageBrowser.#onDisableTokenVision,
       savePreset: StageBrowser.#onSavePreset,
       setStageTransition: StageBrowser.#onSetStageTransition,
       closeNotice: StageBrowser.#onCloseNotice
@@ -278,8 +279,8 @@ export class StageBrowser extends MediaBrowser {
   }
 
   /**
-   * Notice about the stage scene: none chosen, Lock View settings that fight the view lock, or not active
-   * (players then do not see a switch).
+   * Notice about the stage scene: none chosen, token vision on (players see black), Lock View settings that fight
+   * the view lock, or not active (players then do not see a switch).
    * @returns {{text: string, action: string, icon: string, label: string}|null}
    */
   #stageNotice() {
@@ -287,6 +288,10 @@ export class StageBrowser extends MediaBrowser {
     if ( !scene ) return {
       text: game.i18n.localize("STAGECRAFT.Stage.NoScene"),
       action: "setupStageScene", icon: "fa-gear", label: game.i18n.localize("STAGECRAFT.Stage.Setup")
+    };
+    if ( hidesStage(scene) ) return {
+      text: game.i18n.format("STAGECRAFT.TokenVision.Notice", {name: scene.name}),
+      action: "disableTokenVision", icon: "fa-eye", label: game.i18n.localize("STAGECRAFT.TokenVision.Disable")
     };
     if ( getLockViewConflicts(scene).length ) return {
       text: game.i18n.localize("STAGECRAFT.LockView.Notice"),
@@ -527,6 +532,15 @@ export class StageBrowser extends MediaBrowser {
   /** @this {StageBrowser} */
   static async #onActivateStageScene() {
     await getStageScene()?.activate();
+  }
+
+  /** @this {StageBrowser} */
+  static async #onDisableTokenVision() {
+    try {
+      await disableTokenVision();
+    } catch ( err ) {
+      ui.notifications.error(err.message);
+    }
   }
 
   /** @this {StageBrowser} */
