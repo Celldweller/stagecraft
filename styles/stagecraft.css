@@ -1437,11 +1437,16 @@
     pointer-events: auto;
   }
 
+  /* The GM's menu opens only after the pointer has rested on the card for a moment, not when it passes over it, and
+     closes at once: while the pointer is on the card it is there, but an animation holds it invisible for the delay
+     (stagecraft-card-menu-wait), its entries with it. Not a transition-delay on visibility: Foundry's buttons have
+     transitions of their own, so the entries showed at once. */
   &.gm .card-layer-card.ready:not([data-closing]):hover {
     z-index: 2;
 
     .card-layer-menu {
       display: block;
+      animation: stagecraft-card-menu-wait var(--card-menu-delay, 0.5s);
     }
   }
 
@@ -4266,5 +4271,12 @@ body.stagecraft-strip-replaces-hotbar #hotbar {
     border: var(--quick-search-ring-width) dashed var(--quick-search-draft-color);
     border-radius: inherit;
     pointer-events: none;
+  }
+}
+
+/* Holds the GM's card menu invisible until the pointer has rested on the card (see .card-layer-menu). */
+@keyframes stagecraft-card-menu-wait {
+  from, to {
+    visibility: hidden;
   }
 }
