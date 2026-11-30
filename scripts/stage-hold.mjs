@@ -26,6 +26,7 @@ import { MODULE_ID } from "./constants.mjs";
 import { getSetting } from "./settings.mjs";
 import { getStageBackground, getStageScene } from "./stage-scene.mjs";
 import { isViewLocked } from "./view-lock.mjs";
+import { keepOnCommonDisplay } from "./common-display.mjs";
 import { DIP, normalizeStageTransition, revealFor } from "./lib/stage-transitions.mjs";
 
 const HOLD_ID = `${MODULE_ID}-stage-hold`;
@@ -88,6 +89,7 @@ function hold(image, transition) {
   layer.id = HOLD_ID;
   layer.className = `${MODULE_ID} stage-hold`;
   layer.setAttribute("aria-hidden", "true");
+  keepOnCommonDisplay(layer, "block");
   layer.dataset.transition = transition;
   const copy = (board instanceof HTMLCanvasElement) ? copyCanvas(board) : null;
   if ( copy ) layer.append(copy);

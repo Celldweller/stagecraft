@@ -3105,7 +3105,7 @@
     font-weight: bold;
   }
 
-  .stage-scene-lockview {
+  :is(.stage-scene-lockview, .stage-scene-vision) {
     display: flex;
     flex-direction: column;
     gap: var(--spacer-8);
@@ -3352,6 +3352,45 @@
     font-size: var(--font-size-11);
     font-weight: normal;
     line-height: inherit;
+  }
+
+  /* The heading of the stages with the token vision warning beside it, in the heading's row of the grid. */
+  .session-strip-stages-head {
+    display: flex;
+    align-items: center;
+    gap: var(--spacer-8);
+    min-inline-size: 0;
+  }
+
+  /* Token vision of the stage scene is on: a small pill in the warning colour, its button turns it off. */
+  .session-strip-vision {
+    display: flex;
+    align-items: center;
+    gap: var(--spacer-4);
+    margin: 0;
+    padding-inline-start: var(--spacer-4);
+    border: 1px solid var(--color-level-warning);
+    border-radius: var(--spacer-8);
+    color: var(--color-level-warning);
+    font-size: var(--font-size-11);
+    line-height: 1.4;
+    white-space: nowrap;
+
+    &[hidden] {
+      display: none;
+    }
+
+    button {
+      flex: none;
+      inline-size: auto;
+      block-size: auto;
+      min-block-size: 0;
+      margin: 0;
+      padding: 0 var(--spacer-4);
+      border-radius: var(--spacer-8);
+      font-size: inherit;
+      line-height: inherit;
+    }
   }
 
   .session-strip-none {

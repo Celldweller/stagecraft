@@ -47,6 +47,7 @@ import { locationKeyOf } from "./media-index.mjs";
 import { STAGE_SCENE_HOOK, getStageSrc, viewsOtherScene } from "./stage-scene.mjs";
 import { collapseBeforeCards, collapseSidebar } from "./sidebar-collapse.mjs";
 import { recordShownState } from "./card-history.mjs";
+import { keepOnCommonDisplay } from "./common-display.mjs";
 import { anonymousCardsEnabled, getNameTags, isNameUnknown, nameTagsOfCards } from "./name-tags.mjs";
 import { NAME_TAG_REVEALS } from "./lib/name-tags.mjs";
 
@@ -405,6 +406,7 @@ function layer() {
   element.id = LAYER_ID;
   element.className = `${MODULE_ID} card-layer`;
   element.setAttribute("aria-hidden", "true");
+  keepOnCommonDisplay(element, "flex");
   if ( game.user.isGM ) {
     element.classList.add("gm");
     element.addEventListener("click", onCardClick);
