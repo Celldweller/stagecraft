@@ -8,6 +8,7 @@ import { MODULE_ID } from "../constants.mjs";
 import { getSetting, setSetting } from "../settings.mjs";
 import { getCardIndex } from "../media-index.mjs";
 import { DEFAULT_NAME_TAG, findNameTag, fitsAspect, sanitizeNameTag, sanitizeNameTags } from "../lib/name-tags.mjs";
+import { isCrossOrigin } from "../lib/origin.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -15,12 +16,14 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const UNCERTAIN_ERROR = 25;
 
 /**
- * Load an image.
+ * Load an image so that its pixels can be read: from another origin (e.g. the asset host of The Forge) with CORS,
+ * since an image loaded without taints the canvas.
  * @param {string} src
  * @returns {Promise<HTMLImageElement>}
  */
 async function loadImage(src) {
   const img = new Image();
+  if ( isCrossOrigin(src, window.location.href) ) img.crossOrigin = "anonymous";
   img.src = src;
   await img.decode();
   return img;

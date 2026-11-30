@@ -21,6 +21,7 @@ import {
   normalizeStageName, sanitizeStageColors, stageUpdateData, validateStageMessage, variantKey
 } from "./lib/stage.mjs";
 import { LOCK_VIEW_ID, lockViewConflicts } from "./lib/lock-view.mjs";
+import { isCrossOrigin } from "./lib/origin.mjs";
 import { presetFor } from "./light-presets.mjs";
 
 /** Hook fired when the stage scene setting changed, or the stage scene was updated, activated or deleted. */
@@ -301,7 +302,7 @@ async function decodeImage(src, {crossOrigin=false}={}) {
 async function autoBarColor(img, src) {
   try {
     let source = img;
-    if ( new URL(src, window.location.href).origin !== window.location.origin ) {
+    if ( isCrossOrigin(src, window.location.href) ) {
       source = await decodeImage(src, {crossOrigin: true});
     }
     const width = EDGE_SAMPLE_WIDTH;
