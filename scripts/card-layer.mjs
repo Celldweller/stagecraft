@@ -33,8 +33,9 @@
  *   For the GM, a click on a shown card sets it as speaker or ends that, and a menu below it (above it at the bottom,
  *   beside it in a column) offers "Set as speaker" / "End speaker", "Hide card", "Hide name" / "Show name" (with
  *   anonymous cards) and "End dialog" (class "gm" on the layer; only the cards take pointer events, the rest of the
- *   layer lets them through to the canvas). The menu is for the mouse; the keyboard has the card browser. The card browser offers the same by
- *   keyboard.
+ *   layer lets them through to the canvas). The menu opens once the pointer has rested on the card for half a second, not
+ *   when it passes over it, and closes when the pointer leaves (stylesheet, .card-layer-menu). It is for the mouse;
+ *   the card browser offers the same by keyboard.
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting, setSetting } from "./settings.mjs";
