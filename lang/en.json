@@ -2,140 +2,195 @@
   "STAGECRAFT": {
     "Settings": {
       "StageSource": {
-        "Name": "Stage source",
+        "Name": "Stage Source",
         "Hint": "Where the stage folder lives. Choose \"The Forge Asset Library\" on The Forge.",
-        "data": "User data",
+        "data": "User Data",
         "forgevtt": "The Forge Asset Library",
-        "public": "Core data",
+        "public": "Core Data",
         "s3": "Amazon S3"
       },
       "StageRoot": {
-        "Name": "Stage folder",
+        "Name": "Stage Folder",
         "Hint": "Folder with the stage images. All subfolders are included; folders do not affect grouping."
       },
       "CardSource": {
-        "Name": "Card source",
+        "Name": "Card Source",
         "Hint": "Where the card folder lives. Choose \"The Forge Asset Library\" on The Forge."
       },
       "CardRoot": {
-        "Name": "Card folder",
+        "Name": "Card Folder",
         "Hint": "Folder with the NPC cards (images in 2:3). Subfolders are read as well."
       },
+      "HandoutSource": {
+        "Name": "Handout Source",
+        "Hint": "Where the handout folder lives. Choose \"The Forge Asset Library\" on The Forge."
+      },
+      "HandoutRoot": {
+        "Name": "Handout Folder",
+        "Hint": "Folder with the handouts: letters, maps, sketches and other images shown to the players, in any format. Subfolders are read as well."
+      },
       "CardSize": {
-        "Name": "Card size",
+        "Name": "Card Size",
         "Hint": "Height of a card shown to the players, as a share of the window height. With many cards they all become smaller, so they fit side by side."
       },
       "CardTransition": {
-        "Name": "Card entrance",
+        "Name": "Card Entrance",
         "Hint": "How a card appears for the players and leaves again. With reduced motion set in the system, every option becomes a short fade.",
         "a2b1": "At its place, the others move along (fade with a slight zoom)",
-        "a1b1": "Place opens, card steps forward (fade with a slight zoom)",
-        "a1b2": "Place opens, then the card turns to its front",
-        "a1b3": "Place opens, card comes in from above",
-        "a1b4": "Place opens, card fades in",
-        "simple": "Simple: fade, the others jump to their place"
+        "a1b1": "Place Opens, Card Steps Forward (Fade with a Slight Zoom)",
+        "a1b2": "Place Opens, Then the Card Turns to Its Front",
+        "a1b3": "Place Opens, Card Comes in from Above",
+        "a1b4": "Place Opens, Card Fades In",
+        "simple": "Simple: Fade, the Others Jump to Their Place"
       },
       "CardsOnStageSwitch": {
-        "Name": "Cards on stage switch",
+        "Name": "Cards on Stage Switch",
         "Hint": "What happens to the shown cards when you switch the stage: they stay, the dialog ends (the cast is emptied), or the stage browser asks each time.",
-        "keep": "Keep the cards",
-        "end": "End Dialog (empty the cast)",
+        "keep": "Keep the Cards",
+        "end": "End Dialog (Empty the Cast)",
         "ask": "Ask"
       },
       "CardPosition": {
-        "Name": "Card position",
+        "Name": "Card Position",
         "Hint": "Where the cards stand for the players on stages without a position of their own (set per stage in its settings: click the stage name in the stage browser)."
       },
       "TagOrder": {
-        "Name": "Tag order",
+        "Name": "Tag Order",
         "Hint": "Order of the tag prefixes on tiles and in the tag editor, separated by commas. Prefixes not listed follow after them, tags without a prefix come last. A tile shows as many tags as fit into one line; the rest appear on hover."
       },
       "VariantPattern": {
-        "Name": "Variant pattern",
+        "Name": "Variant Pattern",
         "Hint": "How variants are recognised in the file names of stages and cards. A template with {name} and {variant}, e.g. {name} ({variant}), or a regular expression between slashes with the named groups name and variant."
       },
       "ThumbSource": {
-        "Name": "Preview image storage",
+        "Name": "Preview Image Storage",
         "Hint": "Where preview images of the stages are stored. “Automatic” uses The Forge Asset Library on The Forge and the user data folder otherwise.",
         "auto": "Automatic",
-        "data": "User data",
+        "data": "User Data",
         "forgevtt": "The Forge Asset Library",
         "s3": "Amazon S3"
       },
       "ThumbRoot": {
-        "Name": "Preview image folder",
+        "Name": "Preview Image Folder",
         "Hint": "Folder for the preview images. Empty means stagecraft/thumbs (on The Forge modules/stagecraft/thumbs). Stagecraft creates numbered subfolders in it."
       },
       "GMDataSource": {
-        "Name": "GM data storage",
+        "Name": "GM Data Storage",
         "Hint": "Where the data only the GM needs is stored: tags, recently shown, light presets, dialogs and stage names. Players never load it. “Automatic” uses The Forge Asset Library on The Forge and the user data folder otherwise."
       },
       "GMDataRoot": {
-        "Name": "GM data folder",
+        "Name": "GM Data Folder",
         "Hint": "Folder for the GM data. Empty means stagecraft/worlds (on The Forge modules/stagecraft/worlds). Stagecraft creates a subfolder per world in it."
       },
       "StageTransition": {
-        "Name": "Stage transition",
+        "Name": "Stage Transition",
         "Hint": "How the previous stage makes way for the next one, for the players and for you in the player view. The transition starts once the new stage is drawn with its lights. With reduced motion it becomes a short fade.",
-        "none": "No transition",
+        "none": "No Transition",
         "fade": "Cross-fade",
-        "dip": "Dip to black",
-        "hardWipe": "Hard wipe",
-        "clock": "Clock wipe",
-        "softWipe": "Soft wipe",
+        "dip": "Dip to Black",
+        "hardWipe": "Hard Wipe",
+        "clock": "Clock Wipe",
+        "softWipe": "Soft Wipe",
         "iris": "Iris"
       },
       "StageFit": {
-        "Name": "Stage image fit",
+        "Name": "Stage Image Fit",
         "Hint": "How the stage image fits the players' screen. Players cannot pan or zoom on the stage scene; resizing the window fits the image again.",
-        "cover": "Fill the screen (edges may be cut off)",
-        "contain": "Show the whole image (bars where the ratio differs)"
+        "cover": "Fill the Screen (Edges May Be Cut Off)",
+        "contain": "Show the Whole Image (Bars Where the Ratio Differs)"
       },
       "Groups": {
         "Files": "Files",
-        "Previews": "Preview images",
+        "Previews": "Preview Images",
         "Stage": "Stage",
         "Cards": "Cards",
         "Session": "Session",
         "Tags": "Tags",
-        "GMData": "GM data"
+        "GMData": "GM Data",
+        "Handouts": "Handouts"
       },
       "SessionStripReplacesHotbar": {
-        "Name": "Session strip replaces the macro bar",
+        "Name": "Session Strip Replaces the Macro Bar",
         "Hint": "While the session strip is open, the macro bar is hidden and the strip takes its place. The macro keys 1–0 still work. Only in this browser."
       },
       "SessionLog": {
-        "Name": "Session log",
+        "Name": "Session Log",
         "Hint": "Record what the players see during a session: the active scene, the stage and the cards with speaker and dialog. A red dot in the title bar of the stage and the card browser and beside “Session” in the session strip starts and stops a recording; after the stop it can be downloaded as Markdown or JSON. Recordings lie at the place of the GM data."
       },
       "AnonymousCards": {
-        "Name": "Anonymous cards",
-        "Hint": "Cards whose name the players do not know yet are shown with a name tag over their name plate (menu “Name tags”). In the card browser, “Hide Name” and “Show Name” in a card’s context menu set whether the players know the name."
+        "Name": "Anonymous Cards",
+        "Hint": "Cards whose name the players do not know yet are shown with a name tag over their name plate (menu “Name Tags”). In the card browser, “Hide Name” and “Show Name” in a card’s context menu set whether the players know the name."
       },
       "NameTagReveal": {
-        "Name": "Revealing a name",
+        "Name": "Revealing a Name",
         "Hint": "How the name tag goes when a shown card’s name becomes known (and comes back, played backwards, when it is hidden again).",
         "instant": "Instantly",
-        "fade": "Fade out slowly",
+        "fade": "Fade Out Slowly",
         "blur": "Dissolve",
-        "wipe": "Wipe away",
-        "flip": "Name tag flips away",
-        "turn": "Card turns over"
+        "wipe": "Wipe Away",
+        "flip": "Name Tag Flips Away",
+        "turn": "Card Turns Over"
+      },
+      "HandoutSize": {
+        "Name": "Handout Size",
+        "Hint": "Free area: the handout fills the room between the scene controls, the sidebar, the navigation and the macro bar; Foundry's interface stays visible and usable. Full screen: the dim and the handout also cover the interface, up to a narrow margin.",
+        "free": "Free Area",
+        "full": "Full Screen"
+      },
+      "HandoutCards": {
+        "Name": "Cards During a Handout",
+        "Hint": "What the shown cards do while a handout is open. Above: the cards stay bright at their place and the handout uses the room beside them (with centred cards it counts as dimmed).",
+        "dim": "Dimmed Behind It",
+        "hide": "Hide",
+        "above": "Above"
+      },
+      "HandoutOpening": {
+        "Name": "Handout Entrance",
+        "Hint": "How a handout appears for everyone and leaves again. With reduced motion set in the system, every option becomes a short fade.",
+        "fade": "Fade",
+        "approach": "Come Closer",
+        "lay": "Lay Down"
+      },
+      "HandoutSwitch": {
+        "Name": "Switch Between Handouts",
+        "Hint": "How one handout replaces another. A variant of the same handout always fades over in place. With reduced motion set in the system, every option becomes a short fade.",
+        "crossfade": "Cross-fade",
+        "sequence": "One After the Other",
+        "adapt": "Frame Adapts"
+      },
+      "HandoutBrowserLayout": {
+        "Name": "Layout of the Handout Browser",
+        "Hint": "How the tiles of the handout browser show handouts in different formats. Only for this browser.",
+        "square": "Square, Whole Handout",
+        "cropped": "Square, Cropped",
+        "loose": "Square, Loose Without a Box",
+        "blurred": "Square, on a Blurred Copy",
+        "rows": "Rows of One Height, Each in Its Format",
+        "columns": "Columns of One Width, Each in Its Format"
+      },
+      "HandoutZoom": {
+        "Name": "Section for Everyone",
+        "Hint": "The GM zooms the shown handout with the mouse wheel (with Shift if set below) and moves it by dragging; a double click shows the whole handout again. Everyone sees the same section, the players glide there."
+      },
+      "HandoutZoomShift": {
+        "Name": "Zoom Only with Shift",
+        "Hint": "The mouse wheel zooms the shown handout only while Shift is held, so a stray turn of the wheel does not zoom. Only for this browser."
       }
     },
     "Errors": {
       "GMOnly": "Only a Gamemaster can do this.",
       "NoStageRoot": "No stage folder is set. Choose one in the Stagecraft settings.",
+      "NoHandoutRoot": "No handout folder is set. Choose one in the Stagecraft settings.",
       "NoCardRoot": "No card folder is set. Choose one in the Stagecraft settings."
     },
     "Browser": {
-      "Control": "Stage browser",
+      "Control": "Stage Browser",
       "Title": "Stagecraft – Stages",
       "Search": "Search",
       "SearchPlaceholder": "Search… #tag /variant",
       "Count": "{shown} of {total} locations",
       "Rescan": "Rescan",
-      "ResetWindow": "Reset window size and position",
+      "ResetWindow": "Reset Window Size and Position",
       "Scanning": "Scanning…",
       "ScannedAt": "Last scan: {date}",
       "Truncated": "The scan stopped at a limit; not all images are listed.",
@@ -145,17 +200,17 @@
       "Variants": "Variants",
       "VariantCount": "{count} variants",
       "BaseVariant": "Default",
-      "Peek": "Large preview (hold)",
+      "Peek": "Large Preview (Hold)",
       "Rescanned": "Indexed {count} images.",
       "SelectMode": "Select",
-      "SelectModeEnd": "End selection",
+      "SelectModeEnd": "End Selection",
       "SelectModeHint": "Selection mode: a click selects tiles instead of switching the stage. Without the mode: Cmd/Ctrl+click selects one, Shift+click a range. Alt/Option+click opens the image's tags. Shift+click on a variant button shows it large while Shift is held.",
       "SelectTile": "Select {name}",
       "SelectedCount": "{count} selected",
       "SelectHint": "Click tiles to select them.",
-      "SelectAll": "Select all",
+      "SelectAll": "Select All",
       "SelectAllHint": "Selects all visible tiles, so a search narrows the selection.",
-      "ClearSelection": "Clear selection",
+      "ClearSelection": "Clear Selection",
       "ReviewNotice": "The scan found things to review: {items}.",
       "ReviewSuggestions": "tag suggestions ({count})",
       "ReviewOrphans": "orphaned tags ({count})",
@@ -163,19 +218,40 @@
       "CloseNotice": "Close notice",
       "FilterHint": "Matching tags and variants appear while typing; Enter adds the highlighted one as a filter. #night + Enter sets a tag filter directly, /night + Enter a variant filter.",
       "NoRoot": "No stage folder is set. Choose one in the Stagecraft settings.",
-      "Info": "Filtering and index",
+      "Info": "Filtering and Index",
       "RescanWhere": "Rescan: window menu ⋮ at the top right",
       "ToggleOn": "{label}: on. {hint}",
       "ToggleOff": "{label}: off. {hint}",
       "InfoSearch": "Search",
       "InfoIndex": "Index",
-      "NotScanned": "Not scanned yet",
-      "InfoSearchItems": "Typing shows matching tags and variants; Enter adds the highlighted one as a filter.\n#night + Enter sets a tag filter directly.\n/night + Enter sets a variant filter directly.\nClicking a tag on a tile adds it as a filter.\nThe “Search scopes” button sets where plain text searches.",
+      "NotScanned": "Not Scanned Yet",
+      "InfoSearchItems": "Typing shows matching tags and variants; Enter adds the highlighted one as a filter.\n#night + Enter sets a tag filter directly.\n/night + Enter sets a variant filter directly.\nClicking a tag on a tile adds it as a filter.\nThe “Search and Sort” button sets where plain text searches.",
       "TransitionCurrent": "Stage transition: {transition}"
+    },
+    "HandoutBrowser": {
+      "Title": "Stagecraft – Handouts",
+      "Control": "Handout Browser",
+      "SearchPlaceholder": "Search… #tag /variant",
+      "SelectModeHint": "Selection mode: a click selects handouts. Without the mode: Cmd/Ctrl+click selects one, Shift+click a range. Alt/Option+click opens the image's tags. Shift+click on a variant button shows it large while Shift is held.",
+      "Count": "{shown} of {total} handouts",
+      "NoRoot": "No handout folder is set. Choose one in the Stagecraft settings.",
+      "NoIndex": "No index yet. Choose “Rescan” in the window menu (⋮) to read the handout folder.",
+      "NoImages": "The handout folder contains no images.",
+      "Rescanned": "Indexed {count} handouts.",
+      "ChangeName": "Change Name",
+      "PlayerNameTitle": "Handout Name",
+      "PlayerNameManyTitle": "Handout Name for {count} Handouts",
+      "PlayerNameLabel": "Name Above the Handout",
+      "PlayerNameHint": "Shown above the handout to everyone and read by screen readers instead of the file name. Leave empty for no label. File: {file}",
+      "PlayerNameManyHint": "Shown above each of these {count} handouts to everyone and read by screen readers. Leave empty for no label.",
+      "TileLabelNamed": "{name} (shown as: {player})",
+      "RenameLabel": "{name} – change name",
+      "NameTooltip": "Name players see above the handout. File: {file}. Click to change it.",
+      "NameTooltipUnset": "Click to set a name players see above the handout (otherwise none)."
     },
     "CardBrowser": {
       "Title": "Stagecraft – Cards",
-      "Control": "Card browser",
+      "Control": "Card Browser",
       "SearchPlaceholder": "Search… #tag",
       "FilterHint": "Matching tags appear while typing; Enter adds the highlighted one as a filter. #tag + Enter sets a tag filter directly.",
       "SelectModeHint": "Selection mode: a click selects cards instead of showing them. Without the mode: Cmd/Ctrl+click selects one, Shift+click a range. Alt/Option+click opens the image's tags. Shift+click on a variant button shows it large while Shift is held.",
@@ -187,27 +263,27 @@
       "Shown": "Cast",
       "InsertBefore": "Insert the next card here (before {name})",
       "InsertEnd": "Insert the next card at the end",
-      "Position": "Card position on the stage now shown",
+      "Position": "Card Position on the Stage Now Shown",
       "PositionFor": "{position} – for “{stage}”",
       "PositionNoStage": "No stage from the index is shown.",
-      "HideAll": "Hide all",
+      "HideAll": "Hide All",
       "EndDialog": "End Dialog",
       "Speaking": "{name} is speaking",
-      "SetSpeaker": "Set as speaker",
-      "EndSpeaker": "End speaker",
+      "SetSpeaker": "Set as Speaker",
+      "EndSpeaker": "End Speaker",
       "TooMany": "At most {max} cards fit into the cast. Remove one first.",
       "PositionDefault": "default",
-      "PositionOf": "Card position on “{stage}”",
+      "PositionOf": "Card Position on “{stage}”",
       "NoneShown": "The cast is empty. A click on a tile shows a card, dragging it here adds it hidden.",
-      "InfoSearchItems": "Typing shows matching tags; Enter adds the highlighted one as a filter.\n#tag + Enter sets a tag filter directly.\nClicking a tag on a tile adds it as a filter.\nThe “Search scopes” button sets where plain text searches."
+      "InfoSearchItems": "Typing shows matching tags; Enter adds the highlighted one as a filter.\n#tag + Enter sets a tag filter directly.\nClicking a tag on a tile adds it as a filter.\nThe “Search and Sort” button sets where plain text searches."
     },
     "Cast": {
-      "RemoveAllHint": "Empty the cast, hidden cards too. They stay under “Recently shown”.",
+      "RemoveAllHint": "Empty the cast, hidden cards too. They stay under “Recently Shown”.",
       "HideAllHint": "Hide all cards; they stay in the cast.",
       "Show": "Show",
       "Hide": "Hide",
-      "Remove": "Remove from the cast",
-      "AddHidden": "Add hidden to the cast",
+      "Remove": "Remove from the Cast",
+      "AddHidden": "Add Hidden to the Cast",
       "ShownHint": "{name} – shown. Click: hide",
       "HiddenHint": "{name} – hidden. Click: show",
       "Hidden": "hidden",
@@ -232,15 +308,15 @@
       "MenuHint": "Right-click: edit, properties, delete",
       "StageOf": "Stage: {stage}",
       "Edit": "Edit",
-      "Properties": "Dialog properties",
+      "Properties": "Dialog Properties",
       "PropertiesOf": "Properties of “{name}”",
-      "New": "New dialog",
+      "New": "New Dialog",
       "Delete": "Delete",
-      "DeleteTitle": "Delete dialog?",
+      "DeleteTitle": "Delete Dialog?",
       "DeleteConfirm": "Delete the dialog “{name}”?",
       "StripLabel": "{label}: {name}",
-      "SaveAs": "Save as dialog",
-      "SaveAsNew": "Save as new dialog",
+      "SaveAs": "Save as Dialog",
+      "SaveAsNew": "Save as New Dialog",
       "SaveBack": "Save",
       "SaveBackHint": "Save the draft into “{name}”",
       "Saved": "Dialog “{name}” saved.",
@@ -251,13 +327,13 @@
       "Speaker": "Speaker",
       "Missing": "missing",
       "Stage": "Stage",
-      "StageNone": "None – the running stage stays",
+      "StageNone": "None – the Running Stage Stays",
       "StageCurrent": "Running stage: {stage}",
       "StageHint": "If the dialog has a stage, showing the dialog switches to it, with its light preset.",
       "Tags": "Tags",
       "TagsHint": "Enter or “Add” takes the tag; commas separate several. The card browser filters the dialogs by tags like the cards.",
-      "SaveChanges": "Save changes",
-      "Create": "Save dialog",
+      "SaveChanges": "Save Changes",
+      "Create": "Save Dialog",
       "Unknown": "There is no dialog “{ref}”.",
       "NoCardIndex": "This browser has no card index. “Rescan” in the card browser’s window menu (⋮) reads the card folder.",
       "NoCards": "No card of the dialog “{name}” is in the index any more.",
@@ -268,19 +344,20 @@
       "TooMany": "At most {max} dialogs can be saved."
     },
     "Sidebar": {
-      "Collapse": "Collapse sidebar",
+      "Collapse": "Collapse Sidebar",
       "CollapseOnStageHint": "Collapse the players' sidebar with every stage switch, so the stage is clear. For you only in the player view.",
-      "CollapseOnCardsHint": "Collapse the players' sidebar before the first card; the cards appear once it is gone. In planning mode before the draft is shown. For you only in the player view."
+      "CollapseOnCardsHint": "Collapse the players' sidebar before the first card; the cards appear once it is gone. In planning mode before the draft is shown. For you only in the player view.",
+      "CollapseOnHandoutsHint": "Collapse the players' sidebar before a handout is shown; the handout appears once it is gone. For you only in the player view."
     },
     "CardPosition": {
-      "top": "Top centre",
-      "bottom": "Bottom centre (above the hotbar)",
+      "top": "Top Centre",
+      "bottom": "Bottom Centre (Above the Hotbar)",
       "center": "Centred",
-      "left": "Left, top to bottom",
-      "right": "Right, top to bottom"
+      "left": "Left, Top to Bottom",
+      "right": "Right, Top to Bottom"
     },
     "Thumbs": {
-      "Label": "Preview images",
+      "Label": "Preview Images",
       "Progress": "{done} of {total}",
       "Created": "Created {count} preview images.",
       "SomeFailed": "{count} preview images could not be created. See the browser console for details.",
@@ -289,11 +366,11 @@
     },
     "ThumbCache": {
       "Menu": {
-        "Name": "Preview image cache",
-        "Label": "Manage preview images",
+        "Name": "Preview Image Cache",
+        "Label": "Manage Preview Images",
         "Hint": "Status of the preview images, create missing ones, recreate all and list orphaned files."
       },
-      "Title": "Stagecraft – Preview images",
+      "Title": "Stagecraft – Preview Images",
       "Location": "Location",
       "Present": "Present",
       "OfTotal": "{count} of {total}",
@@ -303,24 +380,24 @@
       "NoIndex": "No index yet. Choose “Rescan” in the stage browser’s window menu (⋮) first so the preview images can be matched to the images.",
       "Reading": "Reading the preview image folder…",
       "Unavailable": "Uploading to the preview image folder failed, so the tiles show the originals. Check storage and folder in the settings.",
-      "CreateMissing": "Create missing",
-      "Regenerate": "Recreate all",
-      "RegenerateHint": "“Recreate all” starts a new numbered subfolder. Foundry cannot delete files; the previous folder stays and can be deleted by hand afterwards.",
-      "RegenerateTitle": "Recreate all preview images?",
+      "CreateMissing": "Create Missing",
+      "Regenerate": "Recreate All",
+      "RegenerateHint": "“Recreate All” starts a new numbered subfolder. Foundry cannot delete files; the previous folder stays and can be deleted by hand afterwards.",
+      "RegenerateTitle": "Recreate All Preview Images?",
       "RegenerateConfirm": "All {count} preview images will be recreated in the new subfolder {next}. The previous folder {folder} will no longer be used.",
-      "ShowOrphaned": "List orphaned ({count})",
+      "ShowOrphaned": "List Orphaned ({count})",
       "OrphanedHint": "These files belong to no image any more, e.g. because it was renamed or deleted. They can be deleted by hand.",
-      "ShowOldFolders": "Folders no longer used ({count})",
-      "OldFolders": "Folders no longer used",
-      "OldFoldersHint": "Earlier subfolders from “Recreate all”. They can be deleted by hand, including their contents.",
+      "ShowOldFolders": "Folders No Longer Used ({count})",
+      "OldFolders": "Folders No Longer Used",
+      "OldFoldersHint": "Earlier subfolders from “Recreate All”. They can be deleted by hand, including their contents.",
       "ShowFailed": "Images without preview image ({count})",
-      "FailedHint": "No preview image could be created for these images; see the browser console for details. Their tiles show the original. “Create missing” tries again.",
-      "Copy": "Copy paths",
+      "FailedHint": "No preview image could be created for these images; see the browser console for details. Their tiles show the original. “Create Missing” tries again.",
+      "Copy": "Copy Paths",
       "Copied": "Copied",
       "CopyFailed": "Copy failed"
     },
     "Tags": {
-      "Edit": "Edit tags",
+      "Edit": "Edit Tags",
       "TitleOne": "Tags: {name}",
       "TitleMany": "Tags: {count} locations",
       "NothingSelected": "The selected locations are no longer in the index.",
@@ -330,41 +407,42 @@
       "WillRemove": "will be removed",
       "WillAdd": "new",
       "WillAddAll": "will be set for all {total}",
-      "ApplyToAll": "For all",
+      "ApplyToAll": "For All",
       "Remove": "Remove {tag}",
-      "Undo": "Undo removing {tag}",
-      "Add": "Add tag",
+      "Undo": "Undo Removing {tag}",
+      "Add": "Add Tag",
       "AddButton": "Add",
       "AddHint": "Enter adds, commas separate several. Prefixes: Session:, Scene:, Plot:, NPC:, Faction:, Location:.",
       "Save": "Save",
       "Saved": "Changed the tags of {count} files.",
       "TitleManyCards": "Tags: {count} cards",
-      "Known": "Known tags",
+      "TitleManyHandouts": "Tags: {count} handouts",
+      "Known": "Known Tags",
       "Rename": "Rename {tag}",
-      "RenameField": "New name for {tag}",
+      "RenameField": "New Name for {tag}",
       "RenameConfirm": "Rename",
-      "RenameCancel": "Cancel renaming",
+      "RenameCancel": "Cancel Renaming",
       "RenamedTo": "renamed to",
-      "UndoRename": "Undo renaming {tag}",
+      "UndoRename": "Undo Renaming {tag}",
       "WillRename": "will be renamed",
       "WillRenameAll": "will be renamed everywhere",
       "WillMerge": "will be merged with an existing tag",
       "WillMergeAll": "will be merged with an existing tag everywhere",
       "SavedDialogs": "Tags changed in dialogs: {count}.",
       "RenameScope": {
-        "Title": "Rename tag",
+        "Title": "Rename Tag",
         "Content": "“{from}” is also used outside the selection. Where should it be renamed to “{to}”?",
         "Files": "Files outside the selection: {count}",
         "Dialogs": "Saved dialogs: {count}",
         "Hint": "“Everywhere” also renames it in the pinned filters.",
-        "Selection": "Only in the selection",
+        "Selection": "Only in the Selection",
         "Everywhere": "Everywhere"
       }
     },
     "Filter": {
       "Suggestions": "Suggestions",
-      "Scopes": "Search and sort",
-      "ScopesLegend": "Free text searches in",
+      "Scopes": "Search and Sort",
+      "ScopesLegend": "Free Text Searches In",
       "Scope": {
         "name": "Name",
         "variants": "Variants",
@@ -374,11 +452,11 @@
       "SortLegend": "Sort",
       "Sort": {
         "name": "Name",
-        "recent": "Recently shown first",
-        "session": "Session, newest first",
-        "group": "Grouped by"
+        "recent": "Recently Shown First",
+        "session": "Session, Newest First",
+        "group": "Grouped By"
       },
-      "SortPrefix": "Prefix of the groups",
+      "SortPrefix": "Prefix of the Groups",
       "SortGrouped": "Grouped by {prefix}",
       "SortCurrent": "Sort: {sort}",
       "ScopesCurrent": "Search in: {scopes}",
@@ -389,29 +467,29 @@
         "tag": "Tag",
         "variant": "Variant"
       },
-      "Active": "Active filters",
-      "Pin": "Pin {value} (set on opening)",
+      "Active": "Active Filters",
+      "Pin": "Pin {value} (Set on Opening)",
       "Unpin": "Unpin {value}",
-      "Remove": "Remove filter {value}",
+      "Remove": "Remove Filter {value}",
       "ShowLegend": "Show"
     },
     "StageScene": {
       "Menu": {
-        "Name": "Stage scene",
+        "Name": "Stage Scene",
         "Label": "Choose",
         "Hint": "The scene that shows the stages. Stagecraft sets its background image and size on every switch."
       },
-      "Title": "Stagecraft – Stage scene",
+      "Title": "Stagecraft – Stage Scene",
       "DefaultName": "Stagecraft – Stage",
       "Hint": "On every switch Stagecraft sets the background image, width and height of this scene and removes its padding. Everything else in the scene stays as it is.",
       "None": "No stage scene chosen yet. Choose a scene or create a new one.",
-      "Label": "Stage scene",
-      "NoneOption": "— none —",
-      "Create": "Create new stage scene",
+      "Label": "Stage Scene",
+      "NoneOption": "— None —",
+      "Create": "Create New Stage Scene",
       "Save": "Save",
       "Saved": "Stage scene saved.",
       "Created": "Created stage scene “{name}”.",
-      "NotSet": "Not set"
+      "NotSet": "Not Set"
     },
     "ViewLock": {
       "PlayerView": "Player view: see the stage scene fitted and locked like the players"
@@ -422,43 +500,44 @@
       "ConflictsIntro": "These Lock View settings on the stage scene conflict with Stagecraft:",
       "NoConflicts": "Lock View has no view settings on the stage scene.",
       "Conflict": {
-        "pan": "Panning locked",
-        "zoom": "Zoom locked",
-        "boundingBox": "Bounding box",
+        "pan": "Panning Locked",
+        "zoom": "Zoom Locked",
+        "boundingBox": "Bounding Box",
         "autoscale": "Autoscale",
-        "forceInitialView": "Forced initial view"
+        "forceInitialView": "Forced Initial View"
       },
-      "Reset": "Reset on the stage scene",
-      "ResetTitle": "Reset Lock View settings",
+      "Reset": "Reset on the Stage Scene",
+      "ResetTitle": "Reset Lock View Settings",
       "ResetConfirm": "Remove Lock View's locks, autoscale and forced initial view from the scene “{name}”? Other scenes stay as they are.",
       "ResetDone": "Lock View settings of the stage scene removed.",
       "Notice": "Lock View locks the stage scene and can conflict with Stagecraft's view lock.",
       "Check": "Check"
     },
     "TokenVision": {
-      "Heading": "Players' view",
+      "Heading": "Players' View",
       "On": "Token Vision is on. The scene has no tokens, so the players see only black.",
       "Off": "Token Vision is off: the players see the whole stage.",
-      "Disable": "Turn off Token Vision",
+      "Disable": "Turn Off Token Vision",
       "Notice": "Token Vision is on in the stage scene “{name}”: the players see only black.",
       "Short": "Players see nothing",
-      "DisableShort": "Token Vision off",
+      "DisableShort": "Token Vision Off",
       "Tip": "Token Vision is on in the stage scene. The scene has no tokens, so the players see only black.",
-      "Shown": "Token Vision is on in the stage scene: the players do not see the stage. Turn it off in the stage browser, the session strip or the window “Stage scene”.",
+      "Shown": "Token Vision is on in the stage scene: the players do not see the stage. Turn it off in the stage browser, the session strip or the window “Stage Scene”.",
       "Disabled": "Token Vision turned off in the scene “{name}”."
     },
     "Controls": {
       "Title": "Stagecraft"
     },
     "SessionStrip": {
-      "Control": "Session strip",
-      "Label": "Session strip",
+      "Control": "Session Strip",
+      "Label": "Session Strip",
       "Session": "Session",
       "Stages": "Stages",
-      "TabsLabel": "Dialogs and cards of {tag}",
+      "TabsLabel": "Dialogs, cards and handouts of {tag}",
       "Tab": {
         "dialogs": "Dialogs ({count})",
-        "cards": "Cards ({count})"
+        "cards": "Cards ({count})",
+        "handouts": "Handouts ({count})"
       },
       "NoSessions": "No session tags yet. Tag stages, cards or dialogs with e.g. “Session:E137”.",
       "NoStages": "No stage tagged “{tag}”.",
@@ -475,18 +554,23 @@
       "CardDraftShow": "Show {name} in the draft",
       "CardDraftHide": "Hide {name} in the draft",
       "Previous": "Previous",
-      "Next": "Next"
+      "Next": "Next",
+      "NoHandouts": "No handout tagged “{tag}”.",
+      "NoHandoutIndex": "No handout index in this browser yet: “Rescan” in the handout browser’s window menu (⋮).",
+      "HandoutShow": "Show {name}",
+      "HandoutClose": "Close {name}"
     },
     "QuickSearch": {
-      "Control": "Quick search",
-      "Label": "Quick search",
+      "Control": "Quick Search",
+      "Label": "Quick Search",
       "Close": "Close",
       "Placeholder": "Search stages, cards and dialogs",
       "Results": "Results",
       "Group": {
         "stages": "Stages",
         "cards": "Cards",
-        "dialogs": "Dialogs"
+        "dialogs": "Dialogs",
+        "handouts": "Handouts"
       },
       "More": "{count} more",
       "None": "Nothing found for “{query}”.",
@@ -494,9 +578,10 @@
       "Action": {
         "Show": "Show",
         "Hide": "Hide",
-        "DraftShow": "Show in the draft",
-        "DraftHide": "Hide in the draft",
-        "Load": "Load into the draft"
+        "DraftShow": "Show in the Draft",
+        "DraftHide": "Hide in the Draft",
+        "Load": "Load into the Draft",
+        "CloseHandout": "Close Handout"
       },
       "Keys": {
         "Choose": "choose",
@@ -505,27 +590,27 @@
       }
     },
     "SessionLog": {
-      "Button": "Record session log",
-      "Start": "Start recording",
-      "Stop": "Stop recording",
+      "Button": "Record Session Log",
+      "Start": "Start Recording",
+      "Stop": "Stop Recording",
       "Unwritable": "The recording cannot be written (GM data locked).",
       "Stopped": "Recording stopped",
       "DownloadPrompt": "Download the recording?",
       "JSON": "JSON",
-      "Later": "Not now",
+      "Later": "Not Now",
       "SessionValue": "Session {session}",
       "Events": "Entries: {count}",
       "DurationShort": "< 1 min",
       "DurationHours": "{hours} h {minutes} min",
       "DurationMinutes": "{minutes} min",
-      "ListTitle": "Session logs",
+      "ListTitle": "Session Logs",
       "ListHint": "Recordings at the place of the GM data, newest first. A recording started again within five minutes of its stop goes on in the same file.",
       "ListEmpty": "No recordings yet.",
       "ListError": "The recordings could not be listed: {error}",
       "Running": "recording",
       "Unreadable": "This recording cannot be read.",
       "Menu": {
-        "Name": "Session logs",
+        "Name": "Session Logs",
         "Label": "Recordings",
         "Hint": "List and download the recordings of the session log."
       },
@@ -544,24 +629,30 @@
         "Paused": "Recording paused",
         "Resumed": "Recording resumed",
         "Ended": "Recording stopped",
-        "Anonymous": "anonymous"
+        "Anonymous": "anonymous",
+        "Handout": "Handout shown: {name}",
+        "HandoutClosed": "Handout closed"
       }
     },
     "Keybindings": {
       "toggleStageBrowser": {
-        "Name": "Open / close stage browser",
+        "Name": "Open / Close Stage Browser",
+        "Hint": "Like its button in the Stagecraft controls."
+      },
+      "toggleHandoutBrowser": {
+        "Name": "Open / Close Handout Browser",
         "Hint": "Like its button in the Stagecraft controls."
       },
       "toggleCardBrowser": {
-        "Name": "Open / close card browser",
+        "Name": "Open / Close Card Browser",
         "Hint": "Like its button in the Stagecraft controls."
       },
       "toggleSessionStrip": {
-        "Name": "Open / close session strip",
+        "Name": "Open / Close Session Strip",
         "Hint": "Like its button in the Stagecraft controls."
       },
       "quickSearch": {
-        "Name": "Open quick search",
+        "Name": "Open Quick Search",
         "Hint": "Like its button in the Stagecraft controls: finds stages, cards and dialogs."
       },
       "EndDialog": {
@@ -569,22 +660,26 @@
         "Hint": "Empty the cast: all cards go, hidden ones too."
       },
       "EndSpeaker": {
-        "Name": "End speaker",
+        "Name": "End Speaker",
         "Hint": "The speaking card no longer speaks; the cards stay."
       },
       "ShowDraft": {
-        "Name": "Show draft",
+        "Name": "Show Draft",
         "Hint": "In planning mode: show the draft to the players; the cards turn over in place."
+      },
+      "CloseHandout": {
+        "Name": "Close Handout",
+        "Hint": "Take the shown handout away. Escape does the same while no window has the focus."
       }
     },
     "CardsOnStageSwitch": {
       "Title": "End Dialog?",
       "Text": "{count} card(s) are shown. End the dialog with the switch?",
-      "End": "End Dialog and switch",
-      "Keep": "Keep cards and switch"
+      "End": "End Dialog and Switch",
+      "Keep": "Keep Cards and Switch"
     },
     "Lights": {
-      "Save": "Save preset",
+      "Save": "Save Preset",
       "SaveFor": "Save the lights and walls on the stage as the preset of “{file}”. Without any, its preset is removed.",
       "Unsaved": "Not saved: the lights and walls on the stage differ from the preset of “{file}”.",
       "NoStage": "No stage from the index is shown, so its lights and walls cannot be saved.",
@@ -592,19 +687,19 @@
       "Removed": "“{file}” has no lights or walls now; its preset is removed.",
       "Nothing": "“{file}” has no lights, walls or preset; nothing to save.",
       "TooMany": "A preset holds at most {lights} lights and {walls} walls.",
-      "Preset": "Light preset",
+      "Preset": "Light Preset",
       "PresetVariants": "Light preset: {variants}",
       "WarnTitle": "Preset not saved",
       "WarnChanged": "The lights and walls on “{file}” differ from its saved preset. Switching replaces them.",
       "WarnNew": "The lights and walls on “{file}” are not saved yet. Switching removes them.",
       "WarnUnindexed": "The lights and walls on the stage cannot be saved, because its image is not in the index. Switching removes them.",
-      "SaveAndSwitch": "Save and switch",
-      "DiscardAndSwitch": "Discard and switch",
+      "SaveAndSwitch": "Save and Switch",
+      "DiscardAndSwitch": "Discard and Switch",
       "Cancel": "Cancel"
     },
     "Stage": {
       "NoScene": "No stage scene is set, so stages cannot be shown yet.",
-      "Setup": "Set up",
+      "Setup": "Set Up",
       "Inactive": "The stage scene “{name}” is not active. A click changes its image; players see it once it is active.",
       "Activate": "Activate",
       "DefaultNavName": "Stage",
@@ -612,19 +707,18 @@
       "RenameLabel": "{name} – stage name and bar colour",
       "NameTooltip": "Stage name players see. File: {file}. Click to change name or bar colour.",
       "NameTooltipUnset": "Click to set a stage name players see (otherwise “Stage”) or the bar colour.",
-      "RenameTitle": "Stage settings",
-      "CardPositionLabel": "Card position",
+      "RenameTitle": "Stage Settings",
+      "CardPositionLabel": "Card Position",
       "CardPositionHint": "Where the cards stand for the players while this location is on stage, for all its variants.",
       "CardPositionDefault": "Default ({position})",
-      "NameLabel": "Name in the scene navigation",
+      "NameLabel": "Name in the Scene Navigation",
       "NameHint": "Players see this name instead of “Stage” while this location is shown. Leave empty for “Stage”. File: {file}",
       "NameSave": "Save",
-      "ChangeName": "Change name",
-      "Rename": "Rename",
-      "RenameManyTitle": "Stage name for {count} locations",
+      "ChangeName": "Change Name",
+      "RenameManyTitle": "Stage Name for {count} Locations",
       "NameManyHint": "Players see this name instead of “Stage” while one of these {count} locations is shown. Leave empty for “Stage”.",
-      "ColorLegend": "Bar colour per variant",
-      "ColorHint": "Fills the bars when the whole image is shown (setting “Show the whole image”). Empty: the darkened average colour of the image edges.",
+      "ColorLegend": "Bar Colour per Variant",
+      "ColorHint": "Fills the bars when the whole image is shown (setting “Show the Whole Image”). Empty: the darkened average colour of the image edges.",
       "ColorAuto": "automatic",
       "Errors": {
         "NoScene": "No stage scene is set. Choose or create one in the Stagecraft settings.",
@@ -635,63 +729,64 @@
     },
     "TagReview": {
       "Menu": {
-        "Name": "Review tags",
-        "Label": "Review tags",
+        "Name": "Review Tags",
+        "Label": "Review Tags",
         "Hint": "Tag suggestions from file and folder names, and tags whose file was renamed, moved or deleted."
       },
-      "Title": "Stagecraft – Review tags",
+      "Title": "Stagecraft – Review Tags",
       "NoIndex": "No index yet. Choose “Rescan” in the stage browser’s window menu (⋮) first.",
       "Suggestions": "Suggestions ({count})",
       "SuggestionsHint": "From the first name part before “ - ” (as Location:…) and from folder names. Only checked tags are added; open a file list to leave out single files.",
       "Files": "Files ({count})",
       "Dismiss": "Dismiss",
       "DismissTag": "Dismiss {tag}",
-      "PickAll": "Check all",
-      "PickNone": "Uncheck all",
+      "PickAll": "Check All",
+      "PickNone": "Uncheck All",
       "Chosen": "{tags} tags for {files} files checked",
-      "ApplySuggestions": "Add checked",
+      "ApplySuggestions": "Add Checked",
       "Applied": "Tags added to {count} files.",
       "NoSuggestions": "No open suggestions.",
       "DismissedCount": "Dismissed suggestions: {count}",
-      "ClearDismissed": "Suggest again",
-      "Orphans": "Orphaned tags ({count})",
+      "ClearDismissed": "Suggest Again",
+      "Orphans": "Orphaned Tags ({count})",
       "OrphansHint": "Tags at paths the last scan did not find, for example after renaming or moving a file.",
       "Incomplete": "The last scan missed folders or stopped at a limit. Orphaned tags are only shown after a complete scan.",
       "NoOrphans": "No orphaned tags.",
-      "Moves": "New place found ({count})",
+      "Moves": "New Place Found ({count})",
       "MoreMoves": "… and {count} more; they are moved as well.",
-      "ApplyMoves": "Move checked",
+      "ApplyMoves": "Move Checked",
       "Moved": "Moved the tags of {count} files.",
-      "Lost": "Without match ({count})",
+      "Lost": "Without Match ({count})",
       "MoreLost": "… and {count} more",
       "Remove": "Remove",
-      "RemoveOrphan": "Remove tags of {file}",
-      "RemoveAll": "Remove all ({count})",
-      "RemoveAllTitle": "Remove orphaned tags",
+      "RemoveOrphan": "Remove Tags of {file}",
+      "RemoveAll": "Remove All ({count})",
+      "RemoveAllTitle": "Remove Orphaned Tags",
       "RemoveAllConfirm": "Remove the tags of all {count} files without match? This cannot be undone; an export beforehand keeps a copy.",
       "Removed": "Removed the tags of {count} files.",
       "Reason": {
         "NotFound": "No file with this name in the index",
         "Ambiguous": "File name occurs more than once"
       },
+      "IncompleteHandouts": "The handout index has not been read yet, so handout tags would look orphaned. Open the handout browser and choose “Rescan” in its window menu (⋮); orphaned tags appear afterwards.",
       "IncompleteCards": "The card index has not been read yet, so card tags would look orphaned. Open the card browser and choose “Rescan” in its window menu (⋮); orphaned tags appear afterwards."
     },
     "TagTransfer": {
       "Menu": {
-        "Name": "Export / import tags",
-        "Label": "Export / import tags",
+        "Name": "Export / Import Tags",
+        "Label": "Export / Import Tags",
         "Hint": "Export tags per tile as a JSON file, fill them in outside Foundry and import them again; also for the Eagle import."
       },
-      "Title": "Stagecraft – Export / import tags",
+      "Title": "Stagecraft – Export / Import Tags",
       "Export": "Export",
       "ExportHint": "One entry per tile, by its name, to be filled in outside Foundry. If single variants carry more tags than the whole tile, they are listed under “variants”.",
       "ExportButton": "Download as JSON",
       "Import": "Import",
-      "NoIndex": "No index yet. First choose “Rescan” in the window menu (⋮) of the stage or card browser; the import matches the entries to the scanned images.",
+      "NoIndex": "No index yet. First choose “Rescan” in the window menu (⋮) of the stage, card or handout browser; the import matches the entries to the scanned images.",
       "ImportHint": "Entries are matched by tile name, older files (version 1) by path, then by unique file name. Empty entries change nothing. A preview shows every change first; only “Apply” saves.",
-      "Mode": "Existing tags",
-      "ModeReplace": "Replace: afterwards exactly the imported tags apply",
-      "ModeMerge": "Merge: imported tags are added, nothing is removed",
+      "Mode": "Existing Tags",
+      "ModeReplace": "Replace: Afterwards Exactly the Imported Tags Apply",
+      "ModeMerge": "Merge: Imported Tags Are Added, Nothing Is Removed",
       "File": "File (JSON)",
       "Preview": "Preview for {file}",
       "Entries": "{count} entries in the file",
@@ -699,7 +794,7 @@
       "Unchanged": "{count} files stay the same",
       "Unmatched": "{count} entries without match",
       "ChangesList": "Changes ({count})",
-      "UnmatchedList": "Without match ({count})",
+      "UnmatchedList": "Without Match ({count})",
       "ErrorsList": "Notes on the file ({count})",
       "More": "… and {count} more",
       "Discard": "Discard",
@@ -729,22 +824,23 @@
         "InvalidVariants": "“variants” is invalid; skipped.",
         "UnknownVariant": "This variant does not exist; its tags were left out."
       },
-      "ExportNoIndex": "No index yet. First choose “Rescan” in the window menu (⋮) of the stage or card browser.",
+      "ExportNoIndex": "No index yet. First choose “Rescan” in the window menu (⋮) of the stage, card or handout browser.",
       "Counts": "{kind}: {total} tiles, {untagged} of them without tags",
       "NotRead": "{kind}: not scanned",
       "Kind": {
         "stages": "Stage",
-        "cards": "Card"
+        "cards": "Card",
+        "handouts": "Handout"
       },
       "Scope": "Scope",
-      "ScopeAll": "All tiles",
-      "ScopeUntagged": "Only tiles without tags",
+      "ScopeAll": "All Tiles",
+      "ScopeUntagged": "Only Tiles Without Tags",
       "ChangedTiles": "{count} tiles change ({files} files)",
       "UnchangedTiles": "{count} tiles stay the same",
       "Fresh": "new"
     },
     "History": {
-      "Label": "Recently shown",
+      "Label": "Recently Shown",
       "None": "Nothing has left the stage yet.",
       "RestoreHint": "Click: show again",
       "LoadHint": "Click: load into the draft",
@@ -753,12 +849,13 @@
     "GMData": {
       "Kind": {
         "tags": "Tags",
-        "recent": "Recently shown",
-        "lights": "Light presets",
+        "recent": "Recently Shown",
+        "lights": "Light Presets",
         "dialogs": "Dialogs",
-        "stage-names": "Stage names",
-        "session-log": "Session log",
-        "unknown-names": "Unknown names"
+        "stage-names": "Stage Names",
+        "session-log": "Session Log",
+        "unknown-names": "Unknown Names",
+        "handout-names": "Handout Names"
       },
       "ReadOnly": "{kind} cannot be changed: the file could not be read ({reason}).",
       "Reason": {
@@ -772,7 +869,7 @@
         "moveMismatch": "the moved data did not match when read back"
       },
       "Pending": {
-        "Title": "Unsaved changes",
+        "Title": "Unsaved Changes",
         "Content": "{count} changes to {kind} from {date} were not saved, and the file has changed since. Save them on top of it?",
         "Save": "Save",
         "Discard": "Discard"
@@ -797,15 +894,15 @@
         "saved": "GM data saved again."
       },
       "Move": {
-        "Title": "New folder for GM data",
+        "Title": "New Folder for GM Data",
         "Content": "{folder} holds no GM data of this world yet for: {kinds}. Copy the current data there? The files at the old place stay.",
         "Copy": "Copy",
-        "Skip": "Do not copy"
+        "Skip": "Do Not Copy"
       },
       "Backups": {
-        "Title": "GM data backups",
+        "Title": "GM Data Backups",
         "Menu": {
-          "Name": "GM data backups",
+          "Name": "GM Data Backups",
           "Label": "Backups",
           "Hint": "Where the GM data lies, whether it is saved, and its backups: five per kind, written on the first save of a session."
         },
@@ -814,14 +911,14 @@
         "Hint": "Restoring replaces the current data of that kind and saves it; the current state goes into the backups.",
         "Reading": "Reading backups …",
         "None": "No backups yet. They are written on the first save of each session.",
-        "Caption": "Backups of the GM data",
+        "Caption": "Backups of the GM Data",
         "Kind": "Kind",
-        "Date": "Backed up",
+        "Date": "Backed Up",
         "Revision": "Revision",
         "Action": "Action",
         "Restore": "Restore",
         "RestoreRow": "Restore: {kind} from {date}",
-        "RestoreTitle": "Restore backup",
+        "RestoreTitle": "Restore Backup",
         "RestoreConfirm": "Replace the current {kind} with the backup from {date}?",
         "Restored": "{kind} restored from the backup of {date}.",
         "Unreadable": "The backup could not be read."
@@ -829,40 +926,40 @@
     },
     "NameTags": {
       "Menu": {
-        "Name": "Name tags",
-        "Label": "Edit name tags",
+        "Name": "Name Tags",
+        "Label": "Edit Name Tags",
         "Hint": "The name tags laid over the name plate of anonymous cards, per aspect ratio of the cards."
       },
-      "Title": "Name tags",
+      "Title": "Name Tags",
       "Hint": "A name tag is an image (e.g. a plate reading “Unknown”) laid over the name plate of a card whose name the players do not know. Each profile is for the cards of one aspect ratio; the first that fits a card is used.",
       "Disabled": "Anonymous cards are switched off in the module settings; the name tags are not used until then.",
       "Profiles": "Profiles",
       "Empty": "No name tag yet.",
-      "Unnamed": "Name tag {number}",
+      "Unnamed": "Name Tag {number}",
       "Add": "Add",
       "Remove": "Remove",
-      "MoveUp": "Move up",
-      "MoveDown": "Move down",
+      "MoveUp": "Move Up",
+      "MoveDown": "Move Down",
       "OrderHint": "If several profiles fit a card, the upper one is used.",
       "Name": "Name",
       "Image": "Image",
-      "Aspect": "Aspect ratio",
+      "Aspect": "Aspect Ratio",
       "AspectWidth": "Aspect ratio: width",
       "AspectHeight": "Aspect ratio: height",
-      "Tolerance": "Tolerance in percent",
+      "Tolerance": "Tolerance in Percent",
       "AspectHint": "For cards of this width to height, e.g. 2 : 3, within the tolerance.",
-      "Position": "Place on the card (percent)",
+      "Position": "Place on the Card (Percent)",
       "Rect": {
         "x": "Left",
         "y": "Top",
         "w": "Width",
         "h": "Height"
       },
-      "Sample": "Sample card",
+      "Sample": "Sample Card",
       "SampleNone": "No cards in the index yet: rescan the card browser to place the name tag over a card.",
       "SampleMismatch": "This card has another aspect ratio: the profile would not be used for it.",
       "DragHint": "Drag to move; drag the corner to resize",
-      "Find": "Find position",
+      "Find": "Find Position",
       "FindHint": "Looks for the place on the sample card where the name tag matches the card’s own plate best.",
       "Finding": "Searching …",
       "Found": "Found (difference {error}).",
@@ -875,11 +972,50 @@
       "Unknown": "Name unknown",
       "ShowName": "Show Name",
       "HideName": "Hide Name",
-      "Filter": "Only unknown names",
+      "Filter": "Only Unknown Names",
       "Unfit": "No name tag fits {names}: shown hidden in the cast, so the players do not see the name."
     },
     "CardLayer": {
-      "HideCard": "Hide card"
+      "HideCard": "Hide Card"
+    },
+    "HandoutLayer": {
+      "Label": "Handout",
+      "Close": "Close Handout",
+      "Invalid": "This is not a handout that can be shown.",
+      "LoadFailed": "The handout could not be loaded: {path}",
+      "Whole": "Whole Handout"
+    },
+    "HandoutFrame": {
+      "Title": "Stagecraft – Handout Frame",
+      "Menu": {
+        "Name": "Handout Frame",
+        "Label": "Handout Frame",
+        "Hint": "One frame image for all handouts: corners fixed, edges stretched, the handout inside up to the frame's inner edge."
+      },
+      "Hint": "The frame lies around every handout the players see. A handout with a transparent edge (a torn note, a cut-out map) shows without it; the tags Frame:None and Frame:On decide for single handouts.",
+      "Image": "Frame Image",
+      "ImageHint": "An image with a transparent inside, e.g. a WebP with alpha. Choosing one measures it; the file picker can also upload.",
+      "Measure": "Measure Again",
+      "Clear": "No Frame",
+      "Numbers": "Corners, Inner Edge and Strength",
+      "NumbersHint": "Corners: the fixed part at each corner, in pixels of the image; it must hold any ornaments. Inner edge: the distance of the inner line from the image's edge per side; the handout lies up to it, under the frame. Strength: the size the frame is drawn at, in percent of the image; it is the same around every handout, so its lines keep their thickness. The preview is shrunk like its boxes.",
+      "Slice": "Corners",
+      "Side": {
+        "top": "Top",
+        "right": "Right",
+        "bottom": "Bottom",
+        "left": "Left"
+      },
+      "Sample": "Sample Handout",
+      "SampleNone": "Rescan the handout folder in the handout browser to see the frame around a handout.",
+      "Measured": "Measured: inner edge {top} / {right} / {bottom} / {left} px, corners {slice} px (suggestion).",
+      "NoInside": "The middle of the image is not transparent: no inner edge found. Enter the numbers yourself.",
+      "Unreadable": "The image could not be read.",
+      "Invalid": "The numbers do not fit the image: corners at least 1 px and below half the shorter side, the inner edge not beyond the corners.",
+      "Saved": "Handout frame saved.",
+      "SavedNone": "Handouts show without a frame.",
+      "Save": "Save",
+      "Strength": "Strength"
     }
   }
 }

@@ -1,21 +1,26 @@
 /**
  * Session strip (GM only): a bar above the macro bar with what one session needs, so the large browsers can stay
  * closed while playing. Everything in it comes from the tags "Session:…": the stage variants of the chosen session on
- * the left, and on the right its saved dialogs or its cards, as two tabs. The "Dialogs" tab comes first while the
- * session has a dialog, else "Cards"; a tab the GM chooses holds until another session is chosen.
+ * the left, and on the right its saved dialogs, its cards or its handouts, as three tabs. The "Dialogs" tab comes
+ * first while the session has a dialog, else "Cards"; a tab the GM chooses holds until another session is chosen.
  *
  * A click does what it does in the browsers: a stage is shown (with the questions about unsaved lights and the end of
  * the dialog), a card is shown or hidden (in planning mode in the draft), a dialog is shown (in planning mode loaded
- * into the draft). The rings are those of the browsers: green for what the players see, faint for a card hidden in the
- * cast, dashed for the draft.
+ * into the draft), a handout is shown to everyone or taken away. The rings are those of the browsers: green for what the
+ * players see, faint for a card hidden in the cast, dashed for the draft.
  *
  * The rows do not scroll by gesture or wheel: a sideways swipe (e.g. on a Magic Mouse) could make the browser go back
  * in its history, so the strip swallows sideways scrolling. A row wider than its room fades out where more items are
  * and pages by whole items with a pair of buttons at its top end corner, shown while the pointer is over the row or
  * the keyboard focus in it; the keyboard focus brings an item into view as well.
  *
- * Below the session choice, the stage and the card browser (pressed while open) and "End Dialog" (only while the cast
- * holds cards), as in the Stagecraft controls, so the GM need not switch to that group.
+ * Tooltips of the strip stand above it, centred on their item: Foundry places a tooltip below an item whose top
+ * leaves room for it, and then pushes it up against the screen edge onto the item. The strip asks for "up" and moves
+ * the tooltip, once Foundry has placed it, to just above its own top edge, so it covers nothing of the strip.
+ *
+ * Below the session choice, the stage, the card and the handout browser (pressed while open), "End Dialog" (only while
+ * the cast holds cards) and "Close handout" (only while one is shown), as in the Stagecraft controls, so the GM need
+ * not switch to that group.
  *
  * Open or closed and the chosen session are kept in the GM's browser (client settings); the strip opens again with
  * the next load. A chosen session holds until a newer one comes up, which then takes over. No frame: it sits in
@@ -27,7 +32,9 @@
  */
 import { MODULE_ID } from "../constants.mjs";
 import { getSetting, setSetting } from "../settings.mjs";
-import { cardIndex, getCardIndex, getStageIndex, stageIndex } from "../media-index.mjs";
+import {
+  cardIndex, getCardIndex, getHandoutIndex, getStageIndex, handoutIndex, stageIndex
+} from "../media-index.mjs";
 import { TAGS_HOOK, getTags } from "../tag-store.mjs";
 import { DIALOGS_HOOK, editDialog, getDialogs, showDialog } from "../dialogs.mjs";
 import { resolveDialog } from "../lib/dialogs.mjs";
@@ -50,6 +57,13 @@ import { StageBrowser } from "./stage-browser.mjs";
 import { markRecordButton, toggleRecording } from "./session-logs.mjs";
 import { RECORDING_HOOK, SESSION_LOG_SETTING_HOOK } from "../session-log.mjs";
 import { CardBrowser } from "./card-browser.mjs";
+import { HandoutBrowser } from "./handout-browser.mjs";
+import {
+  HANDOUT_HOOK, HANDOUT_NAMES_HOOK, closeHandout, getHandoutNames, getShownHandout, toggleShownHandout
+} from "../handout-layer.mjs";
+import { retryFailedImages } from "./image-retry.mjs";
+import { isOpen } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -69,10 +83,12 @@ const FLOATING_CHAT = ["chat-message", "chat-controls"];
 const RIGHT_HOOKS = ["collapseSidebar", "changeSidebarTab", "renderChatInput"];
 
 /** Hooks that change what the strip lists: rendered again, a burst of them once. */
-const CONTENT_HOOKS = [stageIndex.hook, cardIndex.hook, TAGS_HOOK, DIALOGS_HOOK, STAGE_NAMES_HOOK];
+const CONTENT_HOOKS = [stageIndex.hook, cardIndex.hook, handoutIndex.hook, TAGS_HOOK, DIALOGS_HOOK, STAGE_NAMES_HOOK,
+  HANDOUT_NAMES_HOOK];
 
 /** The browsers behind the buttons below the session choice, by their action. */
-const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrowser: CardBrowser});
+const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrowser: CardBrowser,
+  toggleHandoutBrowser: HandoutBrowser});
 
 /**
  * The browser if it is open.
@@ -80,7 +96,7 @@ const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrow
  */
 function openBrowser(cls) {
   const app = foundry.applications.instances.get(cls.DEFAULT_OPTIONS.id);
-  return (app?.state === ApplicationV2.RENDER_STATES.RENDERED) ? app : null;
+  return isOpen(app) ? app : null;
 }
 
 /** @param {{loaded: boolean, unavailable: boolean}} status */
@@ -114,7 +130,10 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       chooseTab: SessionStrip.#onChooseTab,
       toggleStageBrowser: SessionStrip.#onToggleBrowser,
       toggleCardBrowser: SessionStrip.#onToggleBrowser,
+      toggleHandoutBrowser: SessionStrip.#onToggleBrowser,
       endDialog: SessionStrip.#onEndDialog,
+      toggleHandout: SessionStrip.#onToggleHandout,
+      closeHandout: SessionStrip.#onCloseHandout,
       toggleRecording: () => toggleRecording(),
       pageRow: SessionStrip.#onPageRow,
       disableTokenVision: SessionStrip.#onDisableTokenVision
@@ -167,6 +186,9 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Watches the sidebar and the right column, whose width changes as the sidebar opens and closes. */
   #rightObserver = null;
 
+  /** Moves Foundry's tooltip above the strip while it belongs to an item of the strip. */
+  #tooltipObserver = null;
+
   /** A pending fit to the room on the right (animation frame). */
   #fitFrame = null;
 
@@ -178,7 +200,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** A burst of content changes renders once. */
   #renderSoon = foundry.utils.debounce(() => {
-    if ( this.rendered ) this.render();
+    if ( isOpen(this) ) this.render();
   }, 50);
 
   /** @override */
@@ -196,8 +218,9 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     const context = await super._prepareContext(options);
     const stages = getStageIndex();
     const cards = getCardIndex();
+    const handouts = getHandoutIndex();
     const dialogs = getDialogs();
-    const values = sessionValues(this.#tagLists(stages, cards, dialogs));
+    const values = sessionValues(this.#tagLists(stages, cards, handouts, dialogs));
     const session = pickSession(getSetting("sessionStripSession"), values, getSetting("sessionStripNewest"));
     this.#newest = values[0] ?? "";
     if ( session !== this.#session ) this.#tab = null;
@@ -205,6 +228,9 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     const names = getStageNames();
     const stageEntries = sessionEntries(stages?.locations, getTags, session, l => names[l.key] ?? l.name);
     const cardEntries = sessionEntries(cards?.locations, getTags, session);
+    // Handouts with their name for the players, like the stages with their stage name.
+    const handoutNames = getHandoutNames();
+    const handoutEntries = sessionEntries(handouts?.locations, getTags, session, l => handoutNames[l.key] || l.name);
     const dialogList = sessionDialogs(dialogs, session);
     const tab = sessionTab({chosen: this.#tab, dialogCount: dialogList.length});
     const tag = session ? `${SESSION_PREFIX}:${session}` : "";
@@ -222,7 +248,10 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
           label: game.i18n.localize("STAGECRAFT.Browser.Control"), toggle: true},
         {action: "toggleCardBrowser", icon: "fa-address-card",
           label: game.i18n.localize("STAGECRAFT.CardBrowser.Control"), toggle: true},
-        {action: "endDialog", icon: "fa-comment-slash", label: game.i18n.localize("STAGECRAFT.CardBrowser.EndDialog")}
+        {action: "toggleHandoutBrowser", icon: "fa-scroll",
+          label: game.i18n.localize("STAGECRAFT.HandoutBrowser.Control"), toggle: true},
+        {action: "endDialog", icon: "fa-comment-slash", label: game.i18n.localize("STAGECRAFT.CardBrowser.EndDialog")},
+        {action: "closeHandout", icon: "fa-file-circle-xmark", label: game.i18n.localize("STAGECRAFT.HandoutLayer.Close")}
       ],
       session,
       sessions: values.map(value => ({value, selected: value === session})),
@@ -232,7 +261,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
         id,
         selected: id === tab,
         label: game.i18n.format(`STAGECRAFT.SessionStrip.Tab.${id}`,
-          {count: (id === "dialogs") ? dialogList.length : cardEntries.length})
+          {count: {dialogs: dialogList.length, cards: cardEntries.length, handouts: handoutEntries.length}[id]})
       })),
       tab,
       tabsLabel: game.i18n.format("STAGECRAFT.SessionStrip.TabsLabel", {tag}),
@@ -240,19 +269,33 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       dialogs: (tab === "dialogs") ? this.#dialogItems(dialogList) : [],
       cards: (tab === "cards") ? cardEntries.map(entry => ({...entry, label: entryLabel(entry),
         src: getTileImage(entry.path)})) : [],
-      sideEmpty: (tab === "cards") && !cards ? game.i18n.localize("STAGECRAFT.SessionStrip.NoCardIndex")
-        : empty((tab === "dialogs") ? "NoDialogs" : "NoCards"),
+      handoutsTab: tab === "handouts",
+      handouts: (tab === "handouts") ? this.#handoutItems(handoutEntries, handouts, handoutNames) : [],
+      sideEmpty: this.#sideEmpty(tab, {cards, handouts}, empty),
     });
   }
 
   /**
-   * Tags of the indexed stage and card files and of the saved dialogs.
+   * What the right side says without items: no index read yet, or nothing tagged with the session.
+   * @param {string} tab
+   * @param {{cards: object|null, handouts: object|null}} indexes
+   * @param {(key: string) => string} empty
+   */
+  #sideEmpty(tab, {cards, handouts}, empty) {
+    if ( (tab === "cards") && !cards ) return game.i18n.localize("STAGECRAFT.SessionStrip.NoCardIndex");
+    if ( (tab === "handouts") && !handouts ) return game.i18n.localize("STAGECRAFT.SessionStrip.NoHandoutIndex");
+    return empty({dialogs: "NoDialogs", cards: "NoCards", handouts: "NoHandouts"}[tab]);
+  }
+
+  /**
+   * Tags of the indexed stage, card and handout files and of the saved dialogs.
    * @param {import("../media-index.mjs").MediaIndexData|null} stages
    * @param {import("../media-index.mjs").MediaIndexData|null} cards
+   * @param {import("../media-index.mjs").MediaIndexData|null} handouts
    * @param {{tags: string[]}[]} dialogs
    */
-  *#tagLists(stages, cards, dialogs) {
-    for ( const index of [stages, cards] ) {
+  *#tagLists(stages, cards, handouts, dialogs) {
+    for ( const index of [stages, cards, handouts] ) {
       for ( const entry of index?.entries ?? [] ) yield getTags(entry.path);
     }
     for ( const dialog of dialogs ) yield dialog.tags;
@@ -278,6 +321,23 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
           : game.i18n.format("STAGECRAFT.SessionStrip.StageShow", {file}),
         src: getTileImage(entry.path)
       };
+    });
+  }
+
+  /**
+   * The handouts of the session, named like the stages: "Name (file)" with a name for the players, else the file
+   * without its extension. The tooltip (show or close, with this label) follows the shown handout.
+   * @param {ReturnType<typeof sessionEntries>} entries
+   * @param {{entries?: {path: string, file: string, ext: string}[]}|null} index
+   * @param {Record<string, string>} names
+   */
+  #handoutItems(entries, index, names) {
+    const files = new Map((index?.entries ?? []).map(e => [e.path, e]));
+    return entries.map(entry => {
+      const indexed = files.get(entry.path);
+      const file = indexed ? fileStem(indexed.file, indexed.ext) : entryLabel(entry);
+      const name = names[entry.key];
+      return {...entry, label: name ? `${name} (${file})` : file, src: getTileImage(entry.path)};
     });
   }
 
@@ -311,6 +371,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       ...CONTENT_HOOKS.map(hook => [hook, () => this.#renderSoon()]),
       [THUMBNAILS_HOOK, (status, change) => this.#onThumbnailsUpdated(status, change)],
       [CARDS_HOOK, () => this.#mark()],
+      [HANDOUT_HOOK, () => this.#mark()],
       // Planning mode on or off changes the hints of the right side; a change of the draft only its rings.
       [DRAFT_HOOK, () => {
         if ( isPlanning() !== this.#planning ) this.render({parts: ["panel"]});
@@ -329,6 +390,15 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       }]
     ];
     this.#hookIds = hooks.map(([hook, fn]) => [hook, Hooks.on(hook, fn)]);
+    // A thumbnail that fails to load is tried again, then replaced by the original.
+    retryFailedImages(this.element);
+    // Tooltips above the strip: "up" from Foundry, then moved to the strip's top edge after each placement.
+    this.element.dataset.tooltipDirection = "UP";
+    const tooltip = game.tooltip?.tooltip;
+    if ( tooltip ) {
+      this.#tooltipObserver = new MutationObserver(() => this.#placeTooltip());
+      this.#tooltipObserver.observe(tooltip, {attributes: true, attributeFilter: ["class", "style"]});
+    }
     // Sideways scrolling on the strip would reach the page and could make the browser go back in its history.
     this.element.addEventListener("wheel", event => {
       if ( Math.abs(event.deltaX) > Math.abs(event.deltaY) ) event.preventDefault();
@@ -376,13 +446,27 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
+   * Foundry placed its tooltip: for an item of the strip, its bottom edge goes to just above the strip's top edge (the
+   * same gap Foundry keeps to an item), centred on the item as Foundry put it.
+   */
+  #placeTooltip() {
+    const tooltip = game.tooltip.tooltip;
+    if ( !tooltip.classList.contains("active") || !this.element?.contains(game.tooltip.element) ) return;
+    const gap = game.tooltip.constructor.TOOLTIP_MARGIN_PX ?? 5;
+    const bottom = `${Math.round(window.innerHeight - this.element.getBoundingClientRect().top + gap)}px`;
+    // Our own change is observed as well: only write when it differs.
+    if ( (tooltip.style.bottom === bottom) && !tooltip.style.top ) return;
+    tooltip.style.top = "";
+    tooltip.style.bottom = bottom;
+  }
+
+  /**
    * Hide the macro bar while the strip is open, if the GM chose so (client setting); show it again otherwise.
-   * @param {boolean} [open]  Whether the strip is open; by default whether it is rendered now.
+   * @param {boolean} [open]  Whether the strip is open; by default whether it is open now.
    */
   static markHotbar(open) {
     const app = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
-    const rendered = app?.state === ApplicationV2.RENDER_STATES.RENDERED;
-    const replaces = (open ?? rendered) && game.user.isGM && Boolean(getSetting("sessionStripReplacesHotbar"));
+    const replaces = (open ?? isOpen(app)) && game.user.isGM && Boolean(getSetting("sessionStripReplacesHotbar"));
     document.body.classList.toggle(REPLACES_HOTBAR, replaces);
   }
 
@@ -396,6 +480,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#resizeObserver = null;
     this.#rightObserver?.disconnect();
     this.#rightObserver = null;
+    this.#tooltipObserver?.disconnect();
+    this.#tooltipObserver = null;
     window.removeEventListener("resize", this.#onWindowResize);
     cancelAnimationFrame(this.#fitFrame);
     this.#fitFrame = null;
@@ -512,8 +598,23 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       const button = this.element.querySelector(`[data-action=${action}]`);
       button?.setAttribute("aria-pressed", String(Boolean(openBrowser(cls))));
     }
+    const handout = getShownHandout();
+    for ( const button of this.element.querySelectorAll("[data-action=toggleHandout]") ) {
+      const on = (handout?.key === button.dataset.key) && (handout.path === button.dataset.path);
+      button.closest(".session-strip-item")?.classList.toggle("current", on);
+      button.setAttribute("aria-pressed", String(on));
+      // The tooltip says what a click does: "Show Letter" or "Close Letter".
+      const text = game.i18n.format(`STAGECRAFT.SessionStrip.Handout${on ? "Close" : "Show"}`,
+        {name: button.dataset.name ?? ""});
+      if ( button.dataset.tooltipText !== text ) {
+        button.dataset.tooltipText = text;
+        if ( game.tooltip.element === button ) game.tooltip.activate(button);
+      }
+    }
     const endDialog = this.element.querySelector("[data-action=endDialog]");
     if ( endDialog ) endDialog.disabled = !live.cards.length;
+    const close = this.element.querySelector("[data-action=closeHandout]");
+    if ( close ) close.disabled = !handout;
     const vision = this.element.querySelector(".session-strip-vision");
     if ( vision ) vision.hidden = !hidesStage();
     markRecordButton(this.element.querySelector("[data-action=toggleRecording]"));
@@ -611,7 +712,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await disableTokenVision();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -630,7 +731,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       if ( endDialog === null ) return;
       await switchStage(path, {endDialog}); // Accepts only paths from the index.
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -645,9 +746,37 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( !key || !path ) return;
     try {
       const done = isPlanning() ? await toggleDraftCard({key, path}) : await toggleShownCard({key, path});
-      if ( !done ) ui.notifications.warn(game.i18n.format("STAGECRAFT.CardBrowser.TooMany", {max: MAX_SHOWN_CARDS}));
+      if ( !done ) ui.notifications.warn("STAGECRAFT.CardBrowser.TooMany", {format: {max: MAX_SHOWN_CARDS}});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
+    }
+  }
+
+  /**
+   * A handout of the session: show it to everyone, or take it away if it is the one on show.
+   * @this {SessionStrip}
+   * @param {PointerEvent} event
+   * @param {HTMLElement} target
+   */
+  static async #onToggleHandout(event, target) {
+    const {key, path} = target.dataset;
+    if ( !key || !path ) return;
+    try {
+      await toggleShownHandout({key, path});
+    } catch ( err ) {
+      notifyError(err);
+    }
+  }
+
+  /**
+   * "Close handout", like the button in the Stagecraft controls.
+   * @this {SessionStrip}
+   */
+  static async #onCloseHandout() {
+    try {
+      await closeHandout();
+    } catch ( err ) {
+      notifyError(err);
     }
   }
 
@@ -664,12 +793,12 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       if ( isPlanning() ) await editDialog(id);
       else await showDialog(id, {beforeStageSwitch: confirmLights});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
   /**
-   * The stage or the card browser below the session choice: open it, or close it if it is open.
+   * The stage, the card or the handout browser below the session choice: open it, or close it if it is open.
    * @this {SessionStrip}
    * @param {PointerEvent} event
    * @param {HTMLElement} target
@@ -703,7 +832,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await removeAllCards();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 

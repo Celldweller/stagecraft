@@ -21,6 +21,14 @@
         "Name": "Card-Ordner",
         "Hint": "Ordner mit den NPC-Cards (Bilder im Format 2:3). Unterordner werden mit eingelesen."
       },
+      "HandoutSource": {
+        "Name": "Handout-Quelle",
+        "Hint": "Wo der Handout-Ordner liegt. Auf The Forge „The Forge Asset Library“ wählen."
+      },
+      "HandoutRoot": {
+        "Name": "Handout-Ordner",
+        "Hint": "Ordner mit den Handouts: Briefe, Karten, Skizzen und andere Bilder, die die Spieler zu sehen bekommen, in jedem Format. Unterordner werden mit eingelesen."
+      },
       "CardSize": {
         "Name": "Größe der Cards",
         "Hint": "Höhe einer Card, die den Spielern gezeigt wird, als Anteil der Fensterhöhe. Bei vielen Cards werden alle gleichmäßig kleiner, damit sie nebeneinander passen."
@@ -98,7 +106,8 @@
         "Cards": "Cards",
         "Session": "Session",
         "Tags": "Tags",
-        "GMData": "GM-Daten"
+        "GMData": "GM-Daten",
+        "Handouts": "Handouts"
       },
       "SessionStripReplacesHotbar": {
         "Name": "Session-Leiste ersetzt die Makroleiste",
@@ -121,12 +130,58 @@
         "wipe": "Wegwischen",
         "flip": "Plakette klappt weg",
         "turn": "Card dreht sich"
+      },
+      "HandoutSize": {
+        "Name": "Größe der Handouts",
+        "Hint": "Freie Fläche: Das Handout füllt den Raum zwischen Steuerung, Seitenleiste, Navigation und Makroleiste; Foundrys Oberfläche bleibt sichtbar und bedienbar. Vollbild: Abdunklung und Handout liegen auch über der Oberfläche, bis auf einen schmalen Rand.",
+        "free": "Freie Fläche",
+        "full": "Vollbild"
+      },
+      "HandoutCards": {
+        "Name": "Cards während eines Handouts",
+        "Hint": "Was die gezeigten Cards tun, solange ein Handout offen ist. Darüber: Die Cards bleiben hell an ihrem Platz, das Handout nutzt die Fläche daneben (bei zentrierten Cards wie abgedunkelt).",
+        "dim": "Abgedunkelt dahinter",
+        "hide": "Ausblenden",
+        "above": "Darüber"
+      },
+      "HandoutOpening": {
+        "Name": "Auftritt der Handouts",
+        "Hint": "Wie ein Handout bei allen erscheint und wieder geht. Ist im System reduzierte Bewegung eingestellt, wird jede Variante zu einem kurzen Überblenden.",
+        "fade": "Überblenden",
+        "approach": "Herankommen",
+        "lay": "Hinlegen"
+      },
+      "HandoutSwitch": {
+        "Name": "Wechsel zwischen Handouts",
+        "Hint": "Wie ein Handout ein anderes ablöst. Eine Variante desselben Handouts blendet immer an Ort und Stelle über. Ist im System reduzierte Bewegung eingestellt, wird jede Variante zu einem kurzen Überblenden.",
+        "crossfade": "Kreuzblende",
+        "sequence": "Nacheinander",
+        "adapt": "Rahmen passt sich an"
+      },
+      "HandoutBrowserLayout": {
+        "Name": "Darstellung im Handout-Browser",
+        "Hint": "Wie die Kacheln des Handout-Browsers Handouts in verschiedenen Formaten zeigen. Nur für diesen Browser.",
+        "square": "Quadrat, ganzes Handout",
+        "cropped": "Quadrat, beschnitten",
+        "loose": "Quadrat, frei ohne Kasten",
+        "blurred": "Quadrat, auf unscharfer Kopie",
+        "rows": "Zeilen gleicher Höhe, jedes in seinem Format",
+        "columns": "Spalten gleicher Breite, jedes in seinem Format"
+      },
+      "HandoutZoom": {
+        "Name": "Ausschnitt für alle",
+        "Hint": "Der GM zoomt das gezeigte Handout mit dem Mausrad (mit Umschalt, wenn unten eingestellt) und verschiebt es durch Ziehen; ein Doppelklick zeigt wieder das ganze Handout. Alle sehen denselben Ausschnitt, die Spieler gleiten dorthin."
+      },
+      "HandoutZoomShift": {
+        "Name": "Zoomen nur mit Umschalt",
+        "Hint": "Das Mausrad zoomt das gezeigte Handout nur bei gedrückter Umschalttaste, damit ein versehentlicher Dreh am Rad nicht zoomt. Nur für diesen Browser."
       }
     },
     "Errors": {
       "GMOnly": "Das kann nur ein Spielleiter.",
       "NoStageRoot": "Es ist kein Stage-Ordner eingestellt. Bitte in den Einstellungen von Stagecraft wählen.",
-      "NoCardRoot": "Es ist kein Card-Ordner eingestellt. Wähle ihn in den Stagecraft-Einstellungen."
+      "NoCardRoot": "Es ist kein Card-Ordner eingestellt. Wähle ihn in den Stagecraft-Einstellungen.",
+      "NoHandoutRoot": "Es ist kein Handout-Ordner eingestellt. Wähle ihn in den Stagecraft-Einstellungen."
     },
     "Browser": {
       "Control": "Stage-Browser",
@@ -170,8 +225,29 @@
       "InfoSearch": "Suchen",
       "InfoIndex": "Index",
       "NotScanned": "Noch nicht eingelesen",
-      "InfoSearchItems": "Beim Tippen erscheinen passende Tags und Varianten; Enter nimmt den markierten als Filter.\n#nacht + Enter setzt direkt einen Tag-Filter.\n/nacht + Enter setzt direkt einen Varianten-Filter.\nEin Klick auf einen Tag einer Kachel fügt ihn als Filter hinzu.\nDer Knopf „Suchbereiche“ legt fest, wo freier Text sucht.",
+      "InfoSearchItems": "Beim Tippen erscheinen passende Tags und Varianten; Enter nimmt den markierten als Filter.\n#nacht + Enter setzt direkt einen Tag-Filter.\n/nacht + Enter setzt direkt einen Varianten-Filter.\nEin Klick auf einen Tag einer Kachel fügt ihn als Filter hinzu.\nDer Knopf „Suche und Sortierung“ legt fest, wo freier Text sucht.",
       "TransitionCurrent": "Stage-Übergang: {transition}"
+    },
+    "HandoutBrowser": {
+      "Title": "Stagecraft – Handouts",
+      "Control": "Handout-Browser",
+      "SearchPlaceholder": "Suchen … #Tag /Variante",
+      "SelectModeHint": "Auswahlmodus: Ein Klick wählt Handouts aus. Auch ohne Modus: Cmd/Strg+Klick wählt einzeln, Umschalt+Klick einen Bereich. Alt/Option+Klick öffnet die Tags des Bildes. Umschalt+Klick auf einen Varianten-Knopf zeigt sie groß, solange Umschalt gedrückt ist.",
+      "Count": "{shown} von {total} Handouts",
+      "NoRoot": "Es ist kein Handout-Ordner eingestellt. Bitte in den Einstellungen von Stagecraft wählen.",
+      "NoIndex": "Noch kein Index. „Neu einlesen“ im Fenstermenü (⋮) liest den Handout-Ordner ein.",
+      "NoImages": "Der Handout-Ordner enthält keine Bilder.",
+      "Rescanned": "{count} Handouts eingelesen.",
+      "ChangeName": "Namen ändern",
+      "PlayerNameTitle": "Handout-Name",
+      "PlayerNameManyTitle": "Handout-Name für {count} Handouts",
+      "PlayerNameLabel": "Name über dem Handout",
+      "PlayerNameHint": "Steht für alle über dem Handout und wird von Screenreadern statt des Dateinamens vorgelesen. Leer lassen für kein Label. Datei: {file}",
+      "PlayerNameManyHint": "Steht für alle über jedem dieser {count} Handouts und wird von Screenreadern vorgelesen. Leer lassen für kein Label.",
+      "TileLabelNamed": "{name} (gezeigt als: {player})",
+      "RenameLabel": "{name} – Namen ändern",
+      "NameTooltip": "Name, den Spieler über dem Handout sehen. Datei: {file}. Klicken, um ihn zu ändern.",
+      "NameTooltipUnset": "Klicken, um einen Namen festzulegen, den Spieler über dem Handout sehen (sonst keiner)."
     },
     "CardBrowser": {
       "Title": "Stagecraft – Cards",
@@ -199,7 +275,7 @@
       "PositionDefault": "Standard",
       "PositionOf": "Position der Cards auf „{stage}“",
       "NoneShown": "Die Besetzung ist leer. Ein Klick auf eine Kachel zeigt eine Card, Ziehen hierher stellt sie verdeckt ein.",
-      "InfoSearchItems": "Beim Tippen erscheinen passende Tags; Enter nimmt den markierten als Filter.\n#tag + Enter setzt direkt einen Tag-Filter.\nEin Klick auf einen Tag einer Kachel fügt ihn als Filter hinzu.\nDer Knopf „Suchbereiche“ legt fest, wo freier Text sucht."
+      "InfoSearchItems": "Beim Tippen erscheinen passende Tags; Enter nimmt den markierten als Filter.\n#tag + Enter setzt direkt einen Tag-Filter.\nEin Klick auf einen Tag einer Kachel fügt ihn als Filter hinzu.\nDer Knopf „Suche und Sortierung“ legt fest, wo freier Text sucht."
     },
     "Cast": {
       "RemoveAllHint": "Die Besetzung leeren, auch die verdeckten Cards. Sie bleiben unter „Zuletzt gezeigt“.",
@@ -270,7 +346,8 @@
     "Sidebar": {
       "Collapse": "Sidebar einklappen",
       "CollapseOnStageHint": "Bei jedem Stage-Wechsel die Sidebar der Spieler einklappen, damit die Stage frei liegt. Bei dir nur in der Spieler-Ansicht.",
-      "CollapseOnCardsHint": "Vor der ersten Card die Sidebar der Spieler einklappen; die Cards erscheinen erst danach. Im Planungsmodus vor dem Zeigen des Entwurfs. Bei dir nur in der Spieler-Ansicht."
+      "CollapseOnCardsHint": "Vor der ersten Card die Sidebar der Spieler einklappen; die Cards erscheinen erst danach. Im Planungsmodus vor dem Zeigen des Entwurfs. Bei dir nur in der Spieler-Ansicht.",
+      "CollapseOnHandoutsHint": "Vor einem Handout die Sidebar der Spieler einklappen; das Handout erscheint erst danach. Bei dir nur in der Spieler-Ansicht."
     },
     "CardPosition": {
       "top": "Oben mittig",
@@ -339,6 +416,7 @@
       "Save": "Speichern",
       "Saved": "Tags von {count} Dateien geändert.",
       "TitleManyCards": "Tags: {count} Cards",
+      "TitleManyHandouts": "Tags: {count} Handouts",
       "Known": "Vorhandene Tags",
       "Rename": "{tag} umbenennen",
       "RenameField": "Neuer Name für {tag}",
@@ -455,10 +533,11 @@
       "Label": "Session-Leiste",
       "Session": "Session",
       "Stages": "Stages",
-      "TabsLabel": "Dialoge und Cards von {tag}",
+      "TabsLabel": "Dialoge, Cards und Handouts von {tag}",
       "Tab": {
         "dialogs": "Dialoge ({count})",
-        "cards": "Cards ({count})"
+        "cards": "Cards ({count})",
+        "handouts": "Handouts ({count})"
       },
       "NoSessions": "Noch keine Session-Tags. Gib Stages, Cards oder Dialogen ein Tag wie „Session:E137“.",
       "NoStages": "Keine Stage mit dem Tag „{tag}“.",
@@ -475,7 +554,11 @@
       "CardDraftShow": "{name} im Entwurf zeigen",
       "CardDraftHide": "{name} im Entwurf verdecken",
       "Previous": "Vorherige",
-      "Next": "Nächste"
+      "Next": "Nächste",
+      "NoHandouts": "Kein Handout mit dem Tag „{tag}“.",
+      "NoHandoutIndex": "In diesem Browser noch kein Handout-Index: „Neu einlesen“ im Fenstermenü (⋮) des Handout-Browsers.",
+      "HandoutShow": "{name} zeigen",
+      "HandoutClose": "{name} schließen"
     },
     "QuickSearch": {
       "Control": "Schnellsuche",
@@ -486,7 +569,8 @@
       "Group": {
         "stages": "Stages",
         "cards": "Cards",
-        "dialogs": "Dialoge"
+        "dialogs": "Dialoge",
+        "handouts": "Handouts"
       },
       "More": "{count} weitere",
       "None": "Nichts gefunden für „{query}“.",
@@ -496,7 +580,8 @@
         "Hide": "Verdecken",
         "DraftShow": "Im Entwurf zeigen",
         "DraftHide": "Im Entwurf verdecken",
-        "Load": "In den Entwurf laden"
+        "Load": "In den Entwurf laden",
+        "CloseHandout": "Handout schließen"
       },
       "Keys": {
         "Choose": "auswählen",
@@ -544,12 +629,18 @@
         "Paused": "Aufnahme angehalten",
         "Resumed": "Aufnahme fortgesetzt",
         "Ended": "Aufnahme beendet",
-        "Anonymous": "anonym"
+        "Anonymous": "anonym",
+        "Handout": "Handout gezeigt: {name}",
+        "HandoutClosed": "Handout geschlossen"
       }
     },
     "Keybindings": {
       "toggleStageBrowser": {
         "Name": "Stage-Browser öffnen / schließen",
+        "Hint": "Wie sein Knopf in der Stagecraft-Steuerleiste."
+      },
+      "toggleHandoutBrowser": {
+        "Name": "Handout-Browser öffnen / schließen",
         "Hint": "Wie sein Knopf in der Stagecraft-Steuerleiste."
       },
       "toggleCardBrowser": {
@@ -575,6 +666,10 @@
       "ShowDraft": {
         "Name": "Entwurf zeigen",
         "Hint": "Im Planungsmodus: den Entwurf den Spielern zeigen; die Cards drehen sich an ihrem Platz um."
+      },
+      "CloseHandout": {
+        "Name": "Handout schließen",
+        "Hint": "Das gezeigte Handout wegnehmen. Escape tut dasselbe, solange kein Fenster den Fokus hat."
       }
     },
     "CardsOnStageSwitch": {
@@ -620,7 +715,6 @@
       "NameHint": "Spieler sehen diesen Namen statt „Stage“, solange diese Location gezeigt wird. Leer lassen für „Stage“. Datei: {file}",
       "NameSave": "Speichern",
       "ChangeName": "Namen ändern",
-      "Rename": "Umbenennen",
       "RenameManyTitle": "Stage-Name für {count} Locations",
       "NameManyHint": "Spieler sehen diesen Namen statt „Stage“, solange eine dieser {count} Locations gezeigt wird. Leer lassen für „Stage“.",
       "ColorLegend": "Balkenfarbe pro Variante",
@@ -674,7 +768,8 @@
         "NotFound": "Keine Datei dieses Namens im Index",
         "Ambiguous": "Dateiname kommt mehrfach vor"
       },
-      "IncompleteCards": "Der Card-Index ist noch nicht eingelesen, Card-Tags sähen sonst verwaist aus. Öffne den Card-Browser und wähle im Fenstermenü (⋮) „Neu einlesen“; danach erscheinen verwaiste Tags."
+      "IncompleteCards": "Der Card-Index ist noch nicht eingelesen, Card-Tags sähen sonst verwaist aus. Öffne den Card-Browser und wähle im Fenstermenü (⋮) „Neu einlesen“; danach erscheinen verwaiste Tags.",
+      "IncompleteHandouts": "Der Handout-Index ist noch nicht eingelesen, Handout-Tags sähen sonst verwaist aus. Öffne den Handout-Browser und wähle im Fenstermenü (⋮) „Neu einlesen“; danach erscheinen verwaiste Tags."
     },
     "TagTransfer": {
       "Menu": {
@@ -687,7 +782,7 @@
       "ExportHint": "Ein Eintrag pro Kachel mit ihrem Namen, zum Ergänzen außerhalb von Foundry. Tragen einzelne Varianten mehr Tags als die ganze Kachel, stehen diese unter „variants“.",
       "ExportButton": "Als JSON herunterladen",
       "Import": "Importieren",
-      "NoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage- oder Card-Browsers „Neu einlesen“ wählen; der Import ordnet die Einträge den eingelesenen Bildern zu.",
+      "NoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage-, Card- oder Handout-Browsers „Neu einlesen“ wählen; der Import ordnet die Einträge den eingelesenen Bildern zu.",
       "ImportHint": "Zugeordnet wird über den Namen der Kachel, bei älteren Dateien (Version 1) über den Pfad, sonst über den eindeutigen Dateinamen. Leere Einträge ändern nichts. Vor dem Übernehmen zeigt eine Vorschau alle Änderungen; erst „Übernehmen“ speichert.",
       "Mode": "Vorhandene Tags",
       "ModeReplace": "Ersetzen: Danach gelten genau die importierten Tags",
@@ -729,12 +824,13 @@
         "InvalidVariants": "„variants“ ist ungültig; übersprungen.",
         "UnknownVariant": "Diese Variante gibt es nicht; ihre Tags wurden weggelassen."
       },
-      "ExportNoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage- oder Card-Browsers „Neu einlesen“ wählen.",
+      "ExportNoIndex": "Noch kein Index. Erst im Fenstermenü (⋮) des Stage-, Card- oder Handout-Browsers „Neu einlesen“ wählen.",
       "Counts": "{kind}: {total} Kacheln, davon {untagged} ohne Tags",
       "NotRead": "{kind}: nicht eingelesen",
       "Kind": {
         "stages": "Stage",
-        "cards": "Card"
+        "cards": "Card",
+        "handouts": "Handout"
       },
       "Scope": "Umfang",
       "ScopeAll": "Alle Kacheln",
@@ -758,7 +854,8 @@
         "dialogs": "Dialoge",
         "stage-names": "Stage-Namen",
         "session-log": "Session-Log",
-        "unknown-names": "Unbekannte Namen"
+        "unknown-names": "Unbekannte Namen",
+        "handout-names": "Handout-Namen"
       },
       "ReadOnly": "{kind} lässt sich nicht ändern: Die Datei konnte nicht gelesen werden ({reason}).",
       "Reason": {
@@ -880,6 +977,45 @@
     },
     "CardLayer": {
       "HideCard": "Card verbergen"
+    },
+    "HandoutLayer": {
+      "Label": "Handout",
+      "Close": "Handout schließen",
+      "Invalid": "Das ist kein Handout, das sich zeigen lässt.",
+      "LoadFailed": "Das Handout konnte nicht geladen werden: {path}",
+      "Whole": "Ganzes Handout"
+    },
+    "HandoutFrame": {
+      "Title": "Stagecraft – Handout-Rahmen",
+      "Menu": {
+        "Name": "Handout-Rahmen",
+        "Label": "Handout-Rahmen",
+        "Hint": "Ein Rahmenbild für alle Handouts: Ecken fest, Kanten gedehnt, das Handout innen bis zur Innenkante des Rahmens."
+      },
+      "Hint": "Der Rahmen liegt um jedes Handout, das die Spieler sehen. Ein Handout mit transparentem Rand (ein ausgerissener Zettel, eine freigestellte Karte) erscheint ohne ihn; die Tags Frame:None und Frame:On entscheiden für einzelne Handouts.",
+      "Image": "Rahmenbild",
+      "ImageHint": "Ein Bild mit transparentem Inneren, etwa ein WebP mit Alpha. Beim Wählen wird es vermessen; über die Dateiauswahl lässt es sich auch hochladen.",
+      "Measure": "Neu messen",
+      "Clear": "Kein Rahmen",
+      "Numbers": "Ecken, Innenkante und Stärke",
+      "NumbersHint": "Ecken: der feste Teil an jeder Ecke, in Pixeln des Bildes; er muss Verzierungen ganz enthalten. Innenkante: der Abstand der inneren Linie vom Bildrand je Seite; das Handout reicht bis dorthin, unter den Rahmen. Stärke: die Größe, in der der Rahmen gezeichnet wird, in Prozent des Bildes; sie ist um jedes Handout gleich, die Linien behalten so ihre Dicke. Die Vorschau ist wie ihre Kästchen verkleinert.",
+      "Slice": "Ecken",
+      "Side": {
+        "top": "Oben",
+        "right": "Rechts",
+        "bottom": "Unten",
+        "left": "Links"
+      },
+      "Sample": "Beispiel-Handout",
+      "SampleNone": "Den Handout-Ordner im Handout-Browser einlesen, um den Rahmen um ein Handout zu sehen.",
+      "Measured": "Gemessen: Innenkante {top} / {right} / {bottom} / {left} px, Ecken {slice} px (Vorschlag).",
+      "NoInside": "Die Mitte des Bildes ist nicht transparent: keine Innenkante gefunden. Die Zahlen bitte selbst eintragen.",
+      "Unreadable": "Das Bild konnte nicht gelesen werden.",
+      "Invalid": "Die Zahlen passen nicht zum Bild: Ecken mindestens 1 px und unter der halben kürzeren Seite, die Innenkante nicht über die Ecken hinaus.",
+      "Saved": "Handout-Rahmen gespeichert.",
+      "SavedNone": "Handouts erscheinen ohne Rahmen.",
+      "Save": "Speichern",
+      "Strength": "Stärke"
     }
   }
 }

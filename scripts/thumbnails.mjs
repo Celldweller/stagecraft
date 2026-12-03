@@ -1,5 +1,5 @@
 /**
- * Thumbnail cache (GM only): small previews of the stage and card images as files in one cache folder.
+ * Thumbnail cache (GM only): small previews of the stage, card and handout images as files in one cache folder.
  *
  * - Which thumbnails exist comes from one listing of the flat cache folder; nothing is stored in settings.
  * - Missing thumbnails are created in a module worker (see workers/thumbnail-worker.mjs) and uploaded with
@@ -10,7 +10,7 @@
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting, setSetting } from "./settings.mjs";
-import { cardIndex, stageIndex } from "./media-index.mjs";
+import { MEDIA_INDEXES } from "./media-index.mjs";
 import { THUMB_SPEC, normalizeGeneration, planThumbnails, thumbFolder, thumbStem } from "./lib/thumb-key.mjs";
 
 /** Originals processed at the same time. */
@@ -138,7 +138,7 @@ export function requestThumbnails() {
     } while ( pending );
   })().catch(err => {
     console.error(`${MODULE_ID} | Thumbnail creation failed:`, err);
-    ui.notifications.error(game.i18n.format("STAGECRAFT.Thumbs.Failed", {message: err.message}));
+    ui.notifications.error("STAGECRAFT.Thumbs.Failed", {format: {message: err.message}});
   }).finally(() => {
     generating = null;
   });
@@ -237,7 +237,7 @@ function originalsOf(index) {
  * @returns {{source: string, paths: string[]}[]}
  */
 function originalGroups() {
-  return [stageIndex.get(), cardIndex.get()].filter(Boolean)
+  return MEDIA_INDEXES.map(index => index.get()).filter(Boolean)
     .map(index => ({source: index.source, paths: originalsOf(index)}));
 }
 
@@ -363,8 +363,8 @@ async function generateMissing() {
     + `${(sourceBytes / 1048576).toFixed(1)} MB originals → ${(thumbBytes / 1024).toFixed(0)} KB thumbnails`
     + (status.done ? ` (${(thumbBytes / status.done / 1024).toFixed(1)} KB each)` : ""));
   if ( uploadError ) throw uploadError;
-  if ( status.failed ) ui.notifications.warn(game.i18n.format("STAGECRAFT.Thumbs.SomeFailed", {count: status.failed}));
-  else if ( status.done ) ui.notifications.info(game.i18n.format("STAGECRAFT.Thumbs.Created", {count: status.done}));
+  if ( status.failed ) ui.notifications.warn("STAGECRAFT.Thumbs.SomeFailed", {format: {count: status.failed}});
+  else if ( status.done ) ui.notifications.info("STAGECRAFT.Thumbs.Created", {format: {count: status.done}});
 }
 
 /** Request/response wrapper around the module worker. */

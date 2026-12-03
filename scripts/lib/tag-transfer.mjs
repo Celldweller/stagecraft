@@ -1,5 +1,6 @@
 /**
- * Pure helpers for the tag file per tile (format `stagecraft-tags`, version 2): one entry per stage or card tile,
+ * Pure helpers for the tag file per tile (format `stagecraft-tags`, version 2): one entry per stage, card or handout
+ * tile,
  * keyed by its name, so tags can be filled in outside Foundry. Version 1 (path → tags, lib/tags.mjs) stays
  * importable, e.g. for the Eagle import.
  *
@@ -7,12 +8,13 @@
  * {"format": "stagecraft-tags", "version": 2,
  *  "stages": {"Harbor": ["Location:Kalaman"], "Swamp 4": [],
  *             "Cavern": {"tags": ["Location:Castle"], "variants": {"Night": ["Plot:Heist"]}}},
- *  "cards": {"Aelin": ["NPC:Aelin"]}}
+ *  "cards": {"Aelin": ["NPC:Aelin"]},
+ *  "handouts": {"Letter to the Watch": ["Session:E140"]}}
  * ```
  *
  * - Export: a list holds the tags every file of the tile carries. Only when some files carry more, the long form
  *   lists those per variant (the base variant under ""); different tags on two formats of one variant are combined.
- * - Import: matched by name (case-insensitive) within stages or cards. Tile tags go to every file of the tile,
+ * - Import: matched by name (case-insensitive) within stages, cards or handouts. Tile tags go to every file of the tile,
  *   variant tags to every file of that variant. A file whose imported list is empty is left alone in every mode, so
  *   an empty entry never removes tags set in the meantime.
  * No Foundry globals, testable with `node --test`.
@@ -23,7 +25,7 @@ import { compareNatural, toKey } from "./filenames.mjs";
 export const TILE_EXPORT_VERSION = 2;
 
 /** Sections of the file, in this order. */
-export const TILE_KINDS = Object.freeze(["stages", "cards"]);
+export const TILE_KINDS = Object.freeze(["stages", "cards", "handouts"]);
 
 /** Variants listed for one tile at most. */
 const MAX_VARIANTS = 100;
@@ -71,11 +73,11 @@ export function tileEntry(tile, tagMap) {
 }
 
 /**
- * Build the export: every tile of stages and cards, or only those without tags.
- * @param {{stages?: Tile[], cards?: Tile[]}} tiles
+ * Build the export: every tile of stages, cards and handouts, or only those without tags.
+ * @param {{stages?: Tile[], cards?: Tile[], handouts?: Tile[]}} tiles
  * @param {Record<string, string[]>} tagMap
  * @param {{onlyUntagged?: boolean}} [options]
- * @returns {{format: string, version: number, stages: object, cards: object}}
+ * @returns {{format: string, version: number, stages: object, cards: object, handouts: object}}
  */
 export function buildTileExport(tiles, tagMap, {onlyUntagged=false} = {}) {
   const data = {format: EXPORT_FORMAT, version: TILE_EXPORT_VERSION};
@@ -94,7 +96,7 @@ export function buildTileExport(tiles, tagMap, {onlyUntagged=false} = {}) {
 
 /**
  * @typedef {object} TileImportEntry
- * @property {"stages"|"cards"} kind
+ * @property {"stages"|"cards"|"handouts"} kind
  * @property {string} name
  * @property {string[]} tags                            For every file of the tile.
  * @property {{label: string, tags: string[]}[]} variants  Per variant ("" = base), in addition.
@@ -191,7 +193,7 @@ export function validateTileImport(data) {
 /**
  * Assign the entries to the tiles of the index by name, and spread their tags to the files.
  * @param {TileImportEntry[]} entries
- * @param {{stages?: Tile[], cards?: Tile[]}} tiles
+ * @param {{stages?: Tile[], cards?: Tile[], handouts?: Tile[]}} tiles
  * @returns {TileMatch}
  */
 export function matchTileImport(entries, tiles) {
@@ -232,7 +234,7 @@ export function matchTileImport(entries, tiles) {
 
 /**
  * @typedef {object} TileChange
- * @property {"stages"|"cards"} kind
+ * @property {"stages"|"cards"|"handouts"} kind
  * @property {string} name
  * @property {number} files     Files of the tile that change.
  * @property {string[]} added    Added to at least one file.

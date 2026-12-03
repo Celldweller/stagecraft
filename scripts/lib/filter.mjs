@@ -9,6 +9,7 @@
  */
 import { normalizeSearchText, queryTerms, matchesTerms } from "./search.mjs";
 import { normalizeTag, splitTag } from "./tags.mjs";
+import { compareBase } from "./filenames.mjs";
 
 /** Search scopes of the free text, with their default. */
 export const DEFAULT_SCOPES = Object.freeze({name: true, variants: true, tags: true, folders: false});
@@ -194,7 +195,7 @@ export function suggestFilters(values, {kind, query}, {chips=[], limit=MAX_SUGGE
   }
   return scored
     .sort((a, b) => (Number(b.starts) - Number(a.starts)) || (b.value.count - a.value.count)
-      || a.value.value.localeCompare(b.value.value, "en", {sensitivity: "base"}))
+      || compareBase(a.value.value, b.value.value))
     .slice(0, limit)
     .map(s => s.value);
 }

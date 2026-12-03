@@ -16,6 +16,11 @@ import {
   DEFAULT_CARD_POSITION, DEFAULT_CARD_TRANSITION
 } from "./lib/cards.mjs";
 import { DEFAULT_NAME_TAG_REVEAL, NAME_TAG_REVEALS } from "./lib/name-tags.mjs";
+import {
+  DEFAULT_HANDOUT_CARD_MODE, DEFAULT_HANDOUT_OPENING, DEFAULT_HANDOUT_SIZE, DEFAULT_HANDOUT_SWITCH,
+  HANDOUT_CARD_MODES, HANDOUT_OPENINGS, HANDOUT_SIZES, HANDOUT_SWITCHES, HANDOUT_BROWSER_LAYOUTS,
+  DEFAULT_HANDOUT_BROWSER_LAYOUT
+} from "./lib/handouts.mjs";
 
 /** Setting keys. */
 export const SETTINGS = Object.freeze({
@@ -31,6 +36,19 @@ export const SETTINGS = Object.freeze({
   cardSource: "cardSource",
   cardRoot: "cardRoot",
   cardIndexCache: "cardIndexCache",
+  handoutSource: "handoutSource",
+  handoutRoot: "handoutRoot",
+  handoutIndexCache: "handoutIndexCache",
+  shownHandout: "shownHandout",
+  handoutSize: "handoutSize",
+  handoutCards: "handoutCards",
+  handoutOpening: "handoutOpening",
+  handoutSwitch: "handoutSwitch",
+  handoutFrame: "handoutFrame",
+  handoutZoom: "handoutZoom",
+  handoutZoomShift: "handoutZoomShift",
+  handoutBrowserLayout: "handoutBrowserLayout",
+  handoutTileRatios: "handoutTileRatios",
   shownCards: "shownCards",
   cardDraft: "cardDraft",
   cardHistory: "cardHistory",
@@ -44,6 +62,7 @@ export const SETTINGS = Object.freeze({
   nameTags: "nameTags",
   collapseSidebarOnStage: "collapseSidebarOnStage",
   collapseSidebarOnCards: "collapseSidebarOnCards",
+  collapseSidebarOnHandouts: "collapseSidebarOnHandouts",
   lightPresets: "lightPresets",
   dialogs: "dialogs",
   thumbSource: "thumbSource",
@@ -58,8 +77,10 @@ export const SETTINGS = Object.freeze({
   searchScopes: "searchScopes",
   stageBrowserSort: "stageBrowserSort",
   cardBrowserSort: "cardBrowserSort",
+  handoutBrowserSort: "handoutBrowserSort",
   stageBrowserWindow: "stageBrowserWindow",
   cardBrowserWindow: "cardBrowserWindow",
+  handoutBrowserWindow: "handoutBrowserWindow",
   sessionStripOpen: "sessionStripOpen",
   sessionStripSession: "sessionStripSession",
   sessionStripNewest: "sessionStripNewest",
@@ -91,6 +112,7 @@ const THUMB_SOURCES = ["auto", "data", "forgevtt", "s3"];
  * @param {() => void} callbacks.onStageFitChange     Called when the fit of the stage image changes.
  * @param {() => void} callbacks.onStageColorsChange  Called when the bar colour overrides change.
  * @param {() => void} callbacks.onCardConfigChange   Called when the card source or folder change.
+ * @param {() => void} callbacks.onHandoutConfigChange  Called when the handout source or folder change.
  * @param {() => void} callbacks.onShownCardsChange   Called when the cards shown to the players change (all clients).
  * @param {() => void} callbacks.onCardLayoutChange   Called when size, transition or position of the shown cards
  *   change (all clients).
@@ -104,12 +126,18 @@ const THUMB_SOURCES = ["auto", "data", "forgevtt", "s3"];
  * @param {() => void} callbacks.onSessionStripLayoutChange  Called when "the session strip replaces the macro bar"
  *   changes.
  * @param {() => void} callbacks.onSessionLogChange  Called when the world setting "Session log" changes.
+ * @param {() => void} callbacks.onShownHandoutChange  Called when the handout shown to everyone changes (all clients).
+ * @param {() => void} callbacks.onHandoutLayoutChange  Called when size, card mode or transitions of the handouts
+ *   change (all clients).
+ * @param {() => void} callbacks.onHandoutBrowserLayoutChange  Called when the tile layout of this GM's handout browser
+ *   changes.
  */
 export function registerSettings({onStageConfigChange, onVariantPatternChange, onThumbConfigChange, onTagsChange, onPinnedChange,
   onDismissedChange, onStageSceneChange, onStageNamesChange, onStageFitChange, onStageColorsChange,
-  onCardConfigChange, onShownCardsChange, onCardLayoutChange, onLightPresetsChange, onCardDraftChange,
+  onCardConfigChange, onHandoutConfigChange, onShownCardsChange, onCardLayoutChange, onLightPresetsChange, onCardDraftChange,
   onCollapseSidebarChange, onDialogsChange, onCardHistoryChange, onStageTransitionChange, onGMDataLocationChange,
-  onSessionStripLayoutChange, onSessionLogChange, onNameTagsChange}) {
+  onSessionStripLayoutChange, onSessionLogChange, onNameTagsChange, onShownHandoutChange, onHandoutLayoutChange,
+  onHandoutBrowserLayoutChange}) {
   const {fields} = foundry.data;
 
   game.settings.register(MODULE_ID, SETTINGS.stageSource, {
@@ -155,6 +183,28 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     filePicker: "folder",
     default: "",
     onChange: onCardConfigChange
+  });
+
+  game.settings.register(MODULE_ID, SETTINGS.handoutSource, {
+    name: "STAGECRAFT.Settings.HandoutSource.Name",
+    hint: "STAGECRAFT.Settings.HandoutSource.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    choices: () => Object.fromEntries(SOURCES.map(s => [s, game.i18n.localize(`STAGECRAFT.Settings.StageSource.${s}`)])),
+    default: "data",
+    onChange: onHandoutConfigChange
+  });
+
+  game.settings.register(MODULE_ID, SETTINGS.handoutRoot, {
+    name: "STAGECRAFT.Settings.HandoutRoot.Name",
+    hint: "STAGECRAFT.Settings.HandoutRoot.Hint",
+    scope: "world",
+    config: true,
+    type: String,
+    filePicker: "folder",
+    default: "",
+    onChange: onHandoutConfigChange
   });
 
   game.settings.register(MODULE_ID, SETTINGS.variantPattern, {
@@ -218,9 +268,10 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     onChange: onShownCardsChange
   });
 
-  // Collapse the sidebar with a stage switch, and before the first cards (checkboxes in the browsers, see
-  // sidebar-collapse.mjs). World scope, so every player's client knows them.
-  for ( const key of [SETTINGS.collapseSidebarOnStage, SETTINGS.collapseSidebarOnCards] ) {
+  // Collapse the sidebar with a stage switch, before the first cards and before a handout is shown (checkboxes in the
+  // browsers, see sidebar-collapse.mjs). World scope, so every player's client knows them.
+  for ( const key of [SETTINGS.collapseSidebarOnStage, SETTINGS.collapseSidebarOnCards,
+    SETTINGS.collapseSidebarOnHandouts] ) {
     game.settings.register(MODULE_ID, key, {
       scope: "world",
       config: false,
@@ -296,6 +347,93 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     choices: () => Object.fromEntries(CARDS_ON_STAGE_SWITCH.map(c => [c,
       game.i18n.localize(`STAGECRAFT.Settings.CardsOnStageSwitch.${c}`)])),
     default: DEFAULT_CARDS_ON_STAGE_SWITCH
+  });
+
+  // The handout shown to everyone: {key, path}, or {} while none is. World scope, so every client (also a player who
+  // connects later) gets it and only GMs write it; validated on read (see lib/handouts.mjs).
+  game.settings.register(MODULE_ID, SETTINGS.shownHandout, {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: {},
+    onChange: onShownHandoutChange
+  });
+
+  // The frame around the handouts (window "Handout frame", lib/handouts.mjs): {image, width, height, slice, inset}, or
+  // {} for none. World scope, so every client loads the frame image; validated on read.
+  game.settings.register(MODULE_ID, SETTINGS.handoutFrame, {
+    scope: "world",
+    config: false,
+    type: Object,
+    default: {},
+    onChange: onHandoutLayoutChange
+  });
+
+  // "Section for everyone": the GM zooms and moves the shown handout, everyone sees the same section.
+  game.settings.register(MODULE_ID, SETTINGS.handoutZoom, {
+    name: "STAGECRAFT.Settings.HandoutZoom.Name",
+    hint: "STAGECRAFT.Settings.HandoutZoom.Hint",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: true,
+    onChange: onHandoutLayoutChange
+  });
+
+  // Zoom the shown handout only with Shift held (handout-layer.mjs), so a stray turn of the wheel does not zoom. Per GM
+  // browser, because it is about the GM's own operation; the players do not zoom.
+  game.settings.register(MODULE_ID, SETTINGS.handoutZoomShift, {
+    name: "STAGECRAFT.Settings.HandoutZoomShift.Name",
+    hint: "STAGECRAFT.Settings.HandoutZoomShift.Hint",
+    scope: "client",
+    config: true,
+    restricted: true,
+    type: Boolean,
+    default: false,
+    onChange: onHandoutLayoutChange
+  });
+
+  // How a shown handout looks on every client (handout-layer.mjs): size, the cards meanwhile, entrance and switch.
+  for ( const [key, choices, initial, prefix] of [
+    [SETTINGS.handoutSize, HANDOUT_SIZES, DEFAULT_HANDOUT_SIZE, "HandoutSize"],
+    [SETTINGS.handoutCards, HANDOUT_CARD_MODES, DEFAULT_HANDOUT_CARD_MODE, "HandoutCards"],
+    [SETTINGS.handoutOpening, HANDOUT_OPENINGS, DEFAULT_HANDOUT_OPENING, "HandoutOpening"],
+    [SETTINGS.handoutSwitch, HANDOUT_SWITCHES, DEFAULT_HANDOUT_SWITCH, "HandoutSwitch"]
+  ] ) {
+    game.settings.register(MODULE_ID, key, {
+      name: `STAGECRAFT.Settings.${prefix}.Name`,
+      hint: `STAGECRAFT.Settings.${prefix}.Hint`,
+      scope: "world",
+      config: true,
+      type: String,
+      choices: () => Object.fromEntries(choices.map(c => [c, game.i18n.localize(`STAGECRAFT.Settings.${prefix}.${c}`)])),
+      default: initial,
+      onChange: onHandoutLayoutChange
+    });
+  }
+
+  // The tile layout of the handout browser (apps/handout-browser.mjs). Per GM browser, like the sort order; the players
+  // have no browser.
+  game.settings.register(MODULE_ID, SETTINGS.handoutBrowserLayout, {
+    name: "STAGECRAFT.Settings.HandoutBrowserLayout.Name",
+    hint: "STAGECRAFT.Settings.HandoutBrowserLayout.Hint",
+    scope: "client",
+    config: true,
+    restricted: true,
+    type: String,
+    choices: () => Object.fromEntries(HANDOUT_BROWSER_LAYOUTS.map(c => [c,
+      game.i18n.localize(`STAGECRAFT.Settings.HandoutBrowserLayout.${c}`)])),
+    default: DEFAULT_HANDOUT_BROWSER_LAYOUT,
+    onChange: onHandoutBrowserLayoutChange
+  });
+
+  // The format of each handout's thumbnail (path: width / height), for the layouts in each format: known before the
+  // thumbnail loads, so the grid does not jump. Per GM browser, filled as thumbnails load.
+  game.settings.register(MODULE_ID, SETTINGS.handoutTileRatios, {
+    scope: "client",
+    config: false,
+    type: Object,
+    default: {}
   });
 
   // Anonymous cards (lib/name-tags.mjs): whether a card with an unknown name gets a name tag, how a name is revealed,
@@ -452,12 +590,13 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     onChange: onTagsChange
   });
 
-  // Filter chips set whenever a browser opens, per browser: {stages: Chip[], cards: Chip[]} (see lib/filter.mjs).
+  // Filter chips set whenever a browser opens, per browser: {stages: Chip[], cards: Chip[], handouts: Chip[]} (see
+  // lib/filter.mjs).
   game.settings.register(MODULE_ID, SETTINGS.pinnedFilters, {
     scope: "world",
     config: false,
     type: Object,
-    default: {stages: [], cards: []},
+    default: {stages: [], cards: [], handouts: []},
     onChange: onPinnedChange
   });
 
@@ -479,7 +618,7 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
   });
 
   // Sort order of each browser (lib/sort.mjs); per GM browser, like the search scopes.
-  for ( const key of [SETTINGS.stageBrowserSort, SETTINGS.cardBrowserSort] ) {
+  for ( const key of [SETTINGS.stageBrowserSort, SETTINGS.cardBrowserSort, SETTINGS.handoutBrowserSort] ) {
     game.settings.register(MODULE_ID, key, {
       scope: "client",
       config: false,
@@ -490,7 +629,7 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
 
   // Place and size of each browser window for the next opening (lib/window-position.mjs); per GM browser, because
   // it depends on the screen. Null: Foundry's default, centered.
-  for ( const key of [SETTINGS.stageBrowserWindow, SETTINGS.cardBrowserWindow] ) {
+  for ( const key of [SETTINGS.stageBrowserWindow, SETTINGS.cardBrowserWindow, SETTINGS.handoutBrowserWindow] ) {
     game.settings.register(MODULE_ID, key, {
       scope: "client",
       config: false,
@@ -558,8 +697,9 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     });
   }
 
-  // Cached lists of stage and card paths, stored in this browser only. Validated on load (see lib/index-cache.mjs).
-  for ( const key of [SETTINGS.stageIndexCache, SETTINGS.cardIndexCache] ) {
+  // Cached lists of stage, card and handout paths, stored in this browser only. Validated on load (see
+  // lib/index-cache.mjs).
+  for ( const key of [SETTINGS.stageIndexCache, SETTINGS.cardIndexCache, SETTINGS.handoutIndexCache] ) {
     game.settings.register(MODULE_ID, key, {
       scope: "client",
       config: false,

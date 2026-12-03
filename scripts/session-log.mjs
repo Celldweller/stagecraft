@@ -1,6 +1,7 @@
 /**
  * Recording the session log (GM only, while the world setting "Session log" is on): what the players see, the active
- * scene, the stage and the shown cards with speaker and dialog, written as an event whenever a part of it changes
+ * scene, the stage, the shown cards with speaker and dialog and the handout, written as an event whenever a part of it
+ * changes
  * (lib/session-log.mjs). The recording browser watches the world, so changes by any GM are recorded.
  *
  * - A recording is a GM data file of its own (gm-data.mjs, named files), saved through the same queue as the other
@@ -13,11 +14,12 @@
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting, setSetting } from "./settings.mjs";
-import { cardIndex, getCardIndex, getStageIndex } from "./media-index.mjs";
+import { cardIndex, getCardIndex, getHandoutIndex, getStageIndex, handoutIndex } from "./media-index.mjs";
 import { getTags } from "./tag-store.mjs";
 import { getDialog, getDialogs } from "./dialogs.mjs";
 import { CARDS_HOOK, getShownCards } from "./card-layer.mjs";
 import { getCurrentStage, getStageNames, getStageScene } from "./stage-scene.mjs";
+import { HANDOUT_HOOK, getShownHandout } from "./handout-layer.mjs";
 import { changeGMDataFile, flushGMData, getGMDataFile, openGMDataFile, whenGMDataReady } from "./gm-data.mjs";
 import { pickSession, sessionValues } from "./lib/session.mjs";
 import {
@@ -108,7 +110,16 @@ export function currentView() {
   });
   const dialog = shownCards.dialog ? {id: shownCards.dialog, name: getDialog(shownCards.dialog)?.name
     ?? shownCards.dialog} : null;
-  return {scene, stage, cards: {shown, speaker: shownCards.speaking ?? null, dialog}};
+  // The handout: named after its file (the GM's notes), with its name for the players if it has one.
+  let handout = null;
+  const shownHandout = getShownHandout();
+  if ( shownHandout ) {
+    const location = getHandoutIndex()?.locations.find(l => l.key === shownHandout.key);
+    const variant = location?.variants.find(v => v.files.some(f => f.path === shownHandout.path));
+    handout = {path: shownHandout.path, name: location?.name ?? baseName(shownHandout.path),
+      variant: variant?.variant ?? null, label: shownHandout.label || null};
+  }
+  return {scene, stage, cards: {shown, speaker: shownCards.speaking ?? null, dialog}, handout};
 }
 
 /**
@@ -117,7 +128,7 @@ export function currentView() {
  */
 function currentSession() {
   const lists = [];
-  for ( const index of [getStageIndex(), getCardIndex()] ) {
+  for ( const index of [getStageIndex(), getCardIndex(), getHandoutIndex()] ) {
     for ( const entry of index?.entries ?? [] ) lists.push(getTags(entry.path));
   }
   for ( const dialog of getDialogs() ) lists.push(dialog.tags);
@@ -159,8 +170,11 @@ function attach() {
   hookIds = [
     ["updateScene", () => captureSoon()],
     [CARDS_HOOK, () => captureSoon()],
-    // A rescan may name the stage or the cards now.
-    [cardIndex.hook, () => captureSoon()]
+    // Only the handout itself counts, not the section everyone sees (the part holds no view).
+    [HANDOUT_HOOK, () => captureSoon()],
+    // A rescan may name the stage, the cards or the handout now.
+    [cardIndex.hook, () => captureSoon()],
+    [handoutIndex.hook, () => captureSoon()]
   ].map(([hook, fn]) => [hook, Hooks.on(hook, fn)]);
   heartbeat = setInterval(() => {
     if ( !state?.running ) return;

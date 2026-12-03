@@ -9,7 +9,7 @@ import { compareNatural } from "./filenames.mjs";
 import { SESSION_PREFIX, prefixValues } from "./sort.mjs";
 
 /** The tabs beside the stages, in their order. */
-export const SESSION_TABS = Object.freeze(["dialogs", "cards"]);
+export const SESSION_TABS = Object.freeze(["dialogs", "cards", "handouts"]);
 
 /**
  * All session values of some tag lists, each once (case-insensitive, the first spelling wins), newest first: natural

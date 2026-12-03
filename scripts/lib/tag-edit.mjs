@@ -8,6 +8,7 @@
  * No Foundry globals, testable with `node --test`.
  */
 import { normalizeTag, normalizeTagList, tagDisplayRank } from "./tags.mjs";
+import { compareBase } from "./filenames.mjs";
 
 /**
  * @typedef {object} EditTarget
@@ -58,7 +59,7 @@ export function summarizeTags(targets, tagMap, order) {
   }
   return [...byKey.values()]
     .map(({tag, count}) => ({tag, count, total: active.length, partial: count < active.length}))
-    .sort((a, b) => (tagDisplayRank(a.tag, order) - tagDisplayRank(b.tag, order)) || a.tag.localeCompare(b.tag, "en", {sensitivity: "base"}));
+    .sort((a, b) => (tagDisplayRank(a.tag, order) - tagDisplayRank(b.tag, order)) || compareBase(a.tag, b.tag));
 }
 
 /**

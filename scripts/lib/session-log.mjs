@@ -26,7 +26,7 @@ export const HEARTBEAT_INTERVAL = 60 * 1000;
 export const MAX_LOG_EVENTS = 10000;
 
 /** The parts of what the players see, in the order their events are written. */
-export const VIEW_PARTS = Object.freeze(["scene", "stage", "cards"]);
+export const VIEW_PARTS = Object.freeze(["scene", "stage", "cards", "handout"]);
 
 /** Longest text kept (names, paths). */
 const MAX_TEXT = 1000;
@@ -167,10 +167,19 @@ export function recordingOnStart(state, now) {
  */
 
 /**
+ * @typedef {object} ViewHandout
+ * @property {string} path
+ * @property {string} name          The handout's name (from its file name).
+ * @property {string|null} variant
+ * @property {string|null} label    Its name for the players, if set.
+ */
+
+/**
  * @typedef {object} SessionView  What the players see.
  * @property {ViewScene|null} scene
  * @property {ViewStage|null} stage
  * @property {ViewCards} cards
+ * @property {ViewHandout|null} [handout]  The handout shown to everyone.
  */
 
 /**
@@ -212,7 +221,13 @@ function sanitizeCards(value) {
   return {shown, speaker, dialog};
 }
 
-const SANITIZE_PART = {scene: sanitizeScene, stage: sanitizeStage, cards: sanitizeCards};
+/** @returns {ViewHandout|null} */
+function sanitizeHandout(value) {
+  if ( !isPlainObject(value) || !text(value.path) || !text(value.name) ) return null;
+  return {path: value.path, name: value.name, variant: text(value.variant), label: text(value.label)};
+}
+
+const SANITIZE_PART = {scene: sanitizeScene, stage: sanitizeStage, cards: sanitizeCards, handout: sanitizeHandout};
 
 /**
  * Clean an event; null if it is none.
@@ -330,7 +345,7 @@ const stable = value => JSON.stringify(value);
 
 /**
  * The events for what changed between two views; for each part that differs. A part the previous view does not know
- * (undefined, or no previous view at all) is written.
+ * (undefined, or no previous view at all) is written; the handout only while one is shown (none is not news).
  * @param {Partial<SessionView>|null} previous
  * @param {SessionView} current
  * @param {string} at  ISO time.
@@ -342,6 +357,7 @@ export function viewEvents(previous, current, at) {
     const value = SANITIZE_PART[part](current[part]);
     const known = previous && (previous[part] !== undefined);
     if ( known && (stable(SANITIZE_PART[part](previous[part])) === stable(value)) ) continue;
+    if ( !known && (part === "handout") && !value ) continue;
     events.push({at, type: part, [part]: value});
   }
   return events;
@@ -355,7 +371,7 @@ export function viewEvents(previous, current, at) {
  */
 export function lastView(data) {
   if ( !data.events.length ) return null;
-  const view = {scene: undefined, stage: undefined, cards: undefined};
+  const view = {scene: undefined, stage: undefined, cards: undefined, handout: undefined};
   for ( const event of data.events ) view[event.type] = event[event.type];
   return view;
 }
@@ -405,7 +421,7 @@ export function escapeMarkdown(value) {
 /**
  * @typedef {object} MarkdownTexts  Localized texts and formats of the export.
  * @property {(key: string, data?: object) => string} t  Texts: Title, TitleSession, Recorded, Scene, Stage, Cards,
- *   Dialog, NoCards, NoStage, Anonymous, Speaking, Paused, Resumed, Ended.
+ *   Dialog, NoCards, NoStage, Anonymous, Speaking, Paused, Resumed, Ended, Handout, HandoutClosed.
  * @property {(iso: string) => string} time   Time of day, e.g. "20:14".
  * @property {(iso: string) => string} date   Date, e.g. "28.11.2026".
  * @property {(ms: number) => string} duration
@@ -433,6 +449,13 @@ function eventText(event, t) {
       const {shown, speaker, dialog} = event.cards;
       const list = shown.length ? shown.map(card => cardText(card, speaker, t)).join(", ") : t("NoCards");
       return dialog ? t("Dialog", {name: escapeMarkdown(dialog.name), cards: list}) : t("Cards", {cards: list});
+    }
+    case "handout": {
+      const handout = event.handout;
+      if ( !handout ) return t("HandoutClosed");
+      const notes = [handout.variant, handout.label].filter(Boolean).map(escapeMarkdown);
+      const name = escapeMarkdown(handout.name);
+      return t("Handout", {name: notes.length ? `${name} (${notes.join(", ")})` : name});
     }
   }
   return "";

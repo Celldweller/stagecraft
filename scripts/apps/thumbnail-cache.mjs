@@ -9,13 +9,15 @@ import {
   THUMBNAILS_HOOK, createMissingThumbnails, getThumbnailReport, listOldThumbnailFolders, loadThumbnails,
   regenerateThumbnails
 } from "../thumbnails.mjs";
+import { SingleWindowMixin, isOpen } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
 /** How long the copy confirmation stays visible. */
 const COPY_FEEDBACK_MS = 2000;
 
-export class ThumbnailCacheConfig extends HandlebarsApplicationMixin(ApplicationV2) {
+export class ThumbnailCacheConfig extends SingleWindowMixin(HandlebarsApplicationMixin(ApplicationV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -51,21 +53,11 @@ export class ThumbnailCacheConfig extends HandlebarsApplicationMixin(Application
 
   /** Re-render at most every 100 ms while thumbnails are being created. */
   #renderSoon = foundry.utils.debounce(() => {
-    if ( this.rendered ) this.render();
+    if ( isOpen(this) ) this.render();
   }, 100);
 
   /** @type {WeakMap<HTMLElement, number>} */
   #copyTimers = new WeakMap();
-
-  /**
-   * Settings menus create a new instance on every click; reuse an open window instead of opening a second one.
-   * @inheritDoc
-   */
-  async render(options, _options) {
-    const existing = foundry.applications.instances.get(this.id);
-    if ( existing && (existing !== this) && existing.rendered ) return existing.render(options, _options);
-    return super.render(options, _options);
-  }
 
   /** @inheritDoc */
   async _prepareContext(options) {
@@ -116,7 +108,7 @@ export class ThumbnailCacheConfig extends HandlebarsApplicationMixin(Application
 
   async #refreshOldFolders() {
     this.#oldFolders = await listOldThumbnailFolders();
-    if ( this.rendered ) this.render();
+    if ( isOpen(this) ) this.render();
   }
 
   /** @this {ThumbnailCacheConfig} */
@@ -124,7 +116,7 @@ export class ThumbnailCacheConfig extends HandlebarsApplicationMixin(Application
     try {
       await createMissingThumbnails();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -141,7 +133,7 @@ export class ThumbnailCacheConfig extends HandlebarsApplicationMixin(Application
     try {
       await regenerateThumbnails();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
     await this.#refreshOldFolders();
   }

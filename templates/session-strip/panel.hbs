@@ -1,5 +1,6 @@
-{{!-- The items of the selected tab: a dialog is shown with a click, a card shown or hidden; the rings and
-      aria-pressed follow the cast and the draft (SessionStrip#mark). Names only in the tooltip and the label. A long
+{{!-- The items of the selected tab: a dialog is shown with a click, a card shown or hidden, a handout shown to
+      everyone or taken away; the rings and aria-pressed follow the cast, the draft and the shown handout
+      (SessionStrip#mark). Names only in the tooltip and the label. A long
       row pages with the pair of buttons before it, shown over its top end corner (SessionStrip#markPager). --}}
 <div class="session-strip-panel" role="tabpanel" aria-labelledby="{{idPrefix}}-tab-{{tab}}"{{#unless session}} hidden{{/unless}}>
   {{#if dialogsTab}}
@@ -21,6 +22,30 @@
             </span>
             {{/each}}
             {{#if more}}<span class="session-strip-more">+{{more}}</span>{{/if}}
+          </span>
+        </button>
+      </li>
+      {{/each}}
+    </ul>
+  </div>
+  {{else}}
+  <p class="session-strip-none">{{sideEmpty}}</p>
+  {{/if}}
+  {{else if handoutsTab}}
+  {{#if handouts.length}}
+  <div class="session-strip-pager">
+    <button type="button" class="session-strip-page icon fa-solid fa-chevron-left" data-action="pageRow"
+            data-direction="-1" aria-label="{{@root.prevLabel}}" data-tooltip-text="{{@root.prevLabel}}" hidden></button>
+    <button type="button" class="session-strip-page icon fa-solid fa-chevron-right" data-action="pageRow"
+            data-direction="1" aria-label="{{@root.nextLabel}}" data-tooltip-text="{{@root.nextLabel}}" hidden></button>
+    <ul class="session-strip-row cards">
+      {{#each handouts}}
+      <li class="session-strip-item handout">
+        <button type="button" id="{{../idPrefix}}-handout-{{@index}}" data-action="toggleHandout" data-key="{{key}}"
+                data-path="{{path}}" aria-pressed="false" aria-label="{{label}}" data-name="{{label}}"
+                data-tooltip-text="{{label}}">
+          <span class="session-strip-media" data-original="{{path}}">
+            {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid fa-scroll session-strip-dummy" aria-hidden="true"></i>{{/if}}
           </span>
         </button>
       </li>

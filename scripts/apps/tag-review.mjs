@@ -15,6 +15,8 @@ import { DISMISSED_HOOK, clearDismissed, dismissSuggestions, getDismissed, getTa
 import { applySuggestions, planOrphanMoves, planOrphanRemoval } from "../lib/tag-review.mjs";
 import { parseStagePath } from "../lib/filenames.mjs";
 import { tagKind } from "../lib/tags.mjs";
+import { SingleWindowMixin, isOpen } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
@@ -33,7 +35,7 @@ function fileName(path) {
   return parseStagePath(path).file;
 }
 
-export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
+export class TagReview extends SingleWindowMixin(HandlebarsApplicationMixin(ApplicationV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -86,15 +88,8 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
   #hookIds = [];
 
   #renderSoon = foundry.utils.debounce(() => {
-    if ( this.rendered ) this.render();
+    if ( isOpen(this) ) this.render();
   }, 100);
-
-  /** Settings menus create a new instance on every click; reuse an open window instead. */
-  async render(options, _options) {
-    const existing = foundry.applications.instances.get(this.id);
-    if ( existing && (existing !== this) && existing.rendered ) return existing.render(options, _options);
-    return super.render(options, _options);
-  }
 
   /** @inheritDoc */
   async _prepareContext(options) {
@@ -105,11 +100,11 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
     const cap = list => ({shown: list.slice(0, MAX_ROWS), more: Math.max(list.length - MAX_ROWS, 0)});
     const moves = review?.moves ?? [];
     const lost = review?.lost ?? [];
+    const incompleteKey = {cards: "IncompleteCards", handouts: "IncompleteHandouts"}[review?.incomplete]
+      ?? "Incomplete";
     return Object.assign(context, {
       hasIndex: Boolean(review),
-      incomplete: review?.incomplete
-        ? game.i18n.localize(`STAGECRAFT.TagReview.Incomplete${(review.incomplete === "cards") ? "Cards" : ""}`)
-        : null,
+      incomplete: review?.incomplete ? game.i18n.localize(`STAGECRAFT.TagReview.${incompleteKey}`) : null,
       suggestions: this.#suggestions.map((s, i) => ({
         index: i,
         key: keyOf(s.tag),
@@ -153,8 +148,8 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @inheritDoc */
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
-    this.#hookIds = [TAGS_HOOK, DISMISSED_HOOK, `${MODULE_ID}.stageIndexUpdated`, `${MODULE_ID}.cardIndexUpdated`]
-      .map(hook => [hook, Hooks.on(hook, () => this.#renderSoon())]);
+    this.#hookIds = [TAGS_HOOK, DISMISSED_HOOK, `${MODULE_ID}.stageIndexUpdated`, `${MODULE_ID}.cardIndexUpdated`,
+      `${MODULE_ID}.handoutIndexUpdated`].map(hook => [hook, Hooks.on(hook, () => this.#renderSoon())]);
   }
 
   /** @inheritDoc */
@@ -283,7 +278,7 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
       await updateTags(changes);
       return true;
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
       return false;
     }
   }
@@ -309,7 +304,7 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
     const count = Object.keys(changes).length;
     if ( !(await this.#write(changes)) ) return;
     this.#chosen.clear();
-    ui.notifications.info(game.i18n.format("STAGECRAFT.TagReview.Applied", {count}));
+    ui.notifications.info("STAGECRAFT.TagReview.Applied", {format: {count}});
   }
 
   /** @this {TagReview} */
@@ -319,7 +314,7 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await dismissSuggestions([suggestion.tag]);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -328,7 +323,7 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await clearDismissed();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -336,7 +331,7 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
   static async #onApplyMoves() {
     const moves = (getTagReview()?.moves ?? []).filter(m => !this.#skippedMoves.has(m.from));
     if ( !(await this.#write(planOrphanMoves(getTagMap(), moves))) ) return;
-    ui.notifications.info(game.i18n.format("STAGECRAFT.TagReview.Moved", {count: moves.length}));
+    ui.notifications.info("STAGECRAFT.TagReview.Moved", {format: {count: moves.length}});
   }
 
   /** @this {TagReview} */
@@ -356,6 +351,6 @@ export class TagReview extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     if ( !confirmed ) return;
     if ( !(await this.#write(planOrphanRemoval(lost.map(l => l.path)))) ) return;
-    ui.notifications.info(game.i18n.format("STAGECRAFT.TagReview.Removed", {count: lost.length}));
+    ui.notifications.info("STAGECRAFT.TagReview.Removed", {format: {count: lost.length}});
   }
 }

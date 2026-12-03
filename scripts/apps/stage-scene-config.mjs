@@ -11,10 +11,12 @@ import {
   STAGE_SCENE_HOOK, createStageScene, disableTokenVision, getLockViewConflicts, getStageScene, hidesStage,
   isLockViewActive, resetLockView
 } from "../stage-scene.mjs";
+import { SingleWindowMixin } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
-export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) {
+export class StageSceneConfig extends SingleWindowMixin(HandlebarsApplicationMixin(ApplicationV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -61,13 +63,6 @@ export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) 
   /** @returns {Scene|null}  The scene in the select. */
   get #chosen() {
     return (this.#choice === null) ? getStageScene() : (game.scenes.get(this.#choice) ?? null);
-  }
-
-  /** Settings menus create a new instance on every click; reuse an open window instead. */
-  async render(options, _options) {
-    const existing = foundry.applications.instances.get(this.id);
-    if ( existing && (existing !== this) && existing.rendered ) return existing.render(options, _options);
-    return super.render(options, _options);
   }
 
   /** @inheritDoc */
@@ -134,7 +129,7 @@ export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) 
       // A scene that is not the stage scene yet sends no stage scene hook.
       await this.render();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -151,7 +146,7 @@ export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) 
       await resetLockView();
       ui.notifications.info(game.i18n.localize("STAGECRAFT.LockView.ResetDone"));
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -159,9 +154,9 @@ export class StageSceneConfig extends HandlebarsApplicationMixin(ApplicationV2) 
   static async #onCreate() {
     try {
       const scene = await createStageScene();
-      ui.notifications.info(game.i18n.format("STAGECRAFT.StageScene.Created", {name: scene.name}));
+      ui.notifications.info("STAGECRAFT.StageScene.Created", {format: {name: scene.name}});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 }

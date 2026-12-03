@@ -25,7 +25,7 @@
         </span>
         {{else if path}}
         <span class="quick-search-media" data-original="{{path}}" aria-hidden="true">
-          {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid {{#if (eq kind "cards")}}fa-user{{else}}fa-image{{/if}} quick-search-dummy"></i>{{/if}}
+          {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid {{#if (eq kind "cards")}}fa-user{{else if (eq kind "handouts")}}fa-scroll{{else}}fa-image{{/if}} quick-search-dummy"></i>{{/if}}
         </span>
         {{else}}
         <span class="quick-search-thumbs" aria-hidden="true"><i class="fa-solid fa-comments quick-search-dummy"></i></span>

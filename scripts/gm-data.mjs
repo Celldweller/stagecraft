@@ -63,6 +63,8 @@ const absolute = path => /^https?:\/\//i.test(path) ? path : foundry.utils.getRo
  * @property {string|null} url      Address to read the file from (listing entry or upload answer).
  * @property {boolean} backedUp     Whether this session already wrote a backup of the kind.
  * @property {boolean} saving
+ * @property {number} inFlight      Operations at the start of the queue that the running save uploads (0 while none
+ *   runs); they stay as they are, so the save can take exactly them off the queue afterwards.
  * @property {number} failures      Failed saves in a row.
  * @property {number|null} timer    Pending save.
  * @property {Promise<void>} ready  Resolves once the kind is loaded or locked.
@@ -77,6 +79,15 @@ let location = null;
 
 /** Resolves once the kinds are loaded at start (named files wait for it: the place is known only then). */
 let started = null;
+
+/**
+ * While the storage location changes: no save starts (changes only queue up), so none can begin at the old place
+ * after the new one is set. Saves that already run finish at their own place first (see `switchLocation`).
+ */
+let moving = false;
+
+/** Changes of the storage location, one after the other. */
+let switching = Promise.resolve();
 
 /** Empty data per kind, for players and before loading; frozen copies are not needed, callers do not modify. */
 const EMPTY = Object.fromEntries(GM_DATA_KINDS.map(kind => [kind, emptyData(kind)]));
@@ -167,6 +178,9 @@ export async function changeGMDataFile(kind, name, ops) {
 async function changeStore(store, ops) {
   const {kind} = store;
   await store.ready;
+  // The storage location changed meanwhile: the change belongs to the store of the new place.
+  const current = stores.get(store.key);
+  if ( current && (current !== store) ) return changeStore(current, ops);
   if ( store.phase === "locked" ) throw new Error(lockedMessage(store));
   const valid = ops.filter(op => isOperation(kind, op));
   if ( !valid.length ) return;
@@ -174,7 +188,10 @@ async function changeStore(store, ops) {
   if ( !store.queue.length ) store.firstAt = now;
   store.lastAt = now;
   store.queue.push(...valid);
-  if ( store.queue.length > COMPACT_AT ) store.queue = compactOperations(kind, store.queue);
+  if ( store.queue.length > COMPACT_AT ) {
+    const kept = store.saving ? store.inFlight : 0;
+    store.queue = [...store.queue.slice(0, kept), ...compactOperations(kind, store.queue.slice(kept))];
+  }
   store.data = applyOperations(kind, store.data, valid);
   persistQueue(store);
   schedule(store);
@@ -187,11 +204,13 @@ async function changeStore(store, ops) {
  * @returns {Promise<boolean>}  Whether everything is saved.
  */
 export async function flushGMData() {
+  await switching;
   for ( const store of stores.values() ) {
     const deadline = Date.now() + FLUSH_WAIT_LIMIT;
     while ( (store.queue.length || store.saving) && (store.phase === "ready") && (Date.now() < deadline) ) {
-      // A save is running (from the timer or another call): wait for it; calling flush now would return at once.
-      if ( store.saving ) {
+      // A save is running (from the timer or another call), or the location changes: wait; calling flush now would
+      // return at once.
+      if ( store.saving || moving ) {
         await new Promise(resolve => setTimeout(resolve, 50));
         continue;
       }
@@ -248,7 +267,7 @@ function storedQueue(store) {
 
 /** Plan the next save of a kind, unless one runs or a retry is due. */
 function schedule(store) {
-  if ( store.saving || !store.queue.length || (store.phase !== "ready") ) return;
+  if ( moving || store.saving || !store.queue.length || (store.phase !== "ready") ) return;
   if ( store.failures && store.timer ) return;
   clearTimeout(store.timer);
   store.timer = setTimeout(() => {
@@ -295,10 +314,11 @@ async function listFolder() {
 /**
  * Read a kind's file.
  * @param {KindStore} store
+ * @param {{source: string, folder: string}} [at]  The storage location; the current one by default.
  * @returns {Promise<{missing: true}|{file: import("./lib/gm-data.mjs").GMDataFile}>}  Throws if it cannot be read.
  */
-async function readFile(store) {
-  const url = store.url ?? foundry.utils.getRoute(`${location.folder}/${store.file}`);
+async function readFile(store, at=location) {
+  const url = store.url ?? foundry.utils.getRoute(`${at.folder}/${store.file}`);
   const response = await fetch(url, {cache: "no-store"});
   if ( response.status === 404 ) return {missing: true};
   if ( !response.ok ) throw new Error(`HTTP ${response.status}`);
@@ -309,13 +329,14 @@ async function readFile(store) {
 
 /**
  * Upload a text as a file.
+ * @param {{source: string}} at  The storage location the save started at.
  * @param {string} folder
  * @param {string} name
  * @param {string} text
  * @returns {Promise<string>}  The address of the uploaded file.
  */
-async function upload(folder, name, text) {
-  const result = await picker().upload(location.source, folder, new File([text], name, {type: "application/json"}),
+async function upload(at, folder, name, text) {
+  const result = await picker().upload(at.source, folder, new File([text], name, {type: "application/json"}),
     {}, {notify: false});
   if ( !result?.path ) throw new Error(String(result?.error ?? result?.message ?? "upload failed"));
   return result.path;
@@ -390,7 +411,7 @@ async function loadKind(store, listing) {
 async function moveFromSettings(store, fromSettings) {
   const {kind} = store;
   const savedAt = new Date().toISOString();
-  const path = await upload(location.folder, fileName(kind),
+  const path = await upload(location, location.folder, fileName(kind),
     serializeFile(kind, game.world.id, {revision: 1, savedAt, data: fromSettings}));
   store.url = absolute(path);
   const read = await readFile(store);
@@ -585,13 +606,18 @@ function openLeftoverFiles() {
  * @param {KindStore} store
  */
 async function flush(store) {
-  if ( store.saving || !store.queue.length || (store.phase !== "ready") ) return;
+  if ( moving || store.saving || !store.queue.length || (store.phase !== "ready") ) return;
+  // A store of a previous storage location (a retry planned before the change) saves nothing.
+  if ( stores.get(store.key) !== store ) return;
   const {kind} = store;
+  // The whole save goes to the place it started at, even if the location changes meanwhile.
+  const at = location;
   const ops = store.queue.slice();
   store.saving = true;
+  store.inFlight = ops.length;
   emitState();
   try {
-    const read = await readFile(store);
+    const read = await readFile(store, at);
     // Another GM (or another tab) saved meanwhile: only then does the data shown change beyond this GM's own.
     const foreign = !read.missing && (read.file.revision !== store.remote.revision);
     // A file deleted meanwhile is written again from the last known state.
@@ -599,18 +625,18 @@ async function flush(store) {
     const next = applyOperations(kind, store.remote.data, ops);
     let backup = store.remote.backup;
     if ( !store.name && !store.backedUp && (store.remote.revision > 0) && !read.missing ) {
-      backup = await writeBackup(store);
+      backup = await writeBackup(store, at);
       store.backedUp = true;
     }
     const revision = store.remote.revision + 1;
-    const parts = `${location.folder}/${store.file}`.split("/");
+    const parts = `${at.folder}/${store.file}`.split("/");
     const name = parts.pop();
     const folder = parts.join("/");
     if ( store.name && !store.folderReady ) {
-      await ensureFolder(location.source, folder);
+      await ensureFolder(at.source, folder);
       store.folderReady = true;
     }
-    const path = await upload(folder, name, serializeFile(kind, game.world.id,
+    const path = await upload(at, folder, name, serializeFile(kind, game.world.id,
       {revision, savedAt: new Date().toISOString(), backup, data: next}));
     store.url = absolute(path);
     store.remote = {data: next, revision, backup};
@@ -628,12 +654,14 @@ async function flush(store) {
     store.failures++;
     console.warn(`${MODULE_ID} | GM data "${kind}" could not be saved (try ${store.failures}).`, err);
     clearTimeout(store.timer);
-    store.timer = setTimeout(() => {
+    // Not while the location changes: the store is about to be replaced, its queue goes on at the new place.
+    if ( !moving ) store.timer = setTimeout(() => {
       store.timer = null;
       flush(store);
     }, retryDelay(store.failures));
   } finally {
     store.saving = false;
+    store.inFlight = 0;
     emitState();
   }
   if ( !store.failures ) schedule(store);
@@ -641,16 +669,18 @@ async function flush(store) {
 
 /**
  * Copy a kind's file as it is now into the next slot of the backup ring. A failure only warns: saving goes on.
+ * @param {KindStore} store
+ * @param {{source: string, folder: string}} place  The storage location the save started at.
  * @returns {Promise<{slot: number, at: string}|null>}  The backup written, else the previous one.
  */
-async function writeBackup(store) {
+async function writeBackup(store, place) {
   const slot = nextBackupSlot(store.remote.backup?.slot);
   const at = new Date().toISOString();
   try {
-    const folder = `${location.folder}/backup`;
-    await ensureFolder(location.source, folder);
+    const folder = `${place.folder}/backup`;
+    await ensureFolder(place.source, folder);
     const name = backupPath(store.kind, slot).split("/").pop();
-    await upload(folder, name, serializeFile(store.kind, game.world.id, {revision: store.remote.revision,
+    await upload(place, folder, name, serializeFile(store.kind, game.world.id, {revision: store.remote.revision,
       savedAt: at, backup: null, data: store.remote.data}));
     return {slot, at};
   } catch ( err ) {
@@ -700,7 +730,7 @@ function createStore(kind, name=null) {
   return {kind, name, key: name ? `${kind}/${name}` : kind, file: name ? gmDataFilePath(kind, name) : fileName(kind),
     phase: "loading", lockReason: null, remote: {data: emptyData(kind), revision: 0, backup: null},
     data: emptyData(kind), queue: [], firstAt: 0, lastAt: 0, url: null, backedUp: false, folderReady: false,
-    saving: false, failures: 0, timer: null, ready, resolveReady};
+    saving: false, inFlight: 0, failures: 0, timer: null, ready, resolveReady};
 }
 
 /**
@@ -722,21 +752,54 @@ export function registerGMData() {
 /**
  * The storage location setting changed: load every kind from the new place. If the new place holds nothing for a
  * kind this GM has data of, the active GM is asked whether to take the data along (copied; the old files stay);
- * otherwise queued changes are saved at the new place. GM only.
+ * otherwise queued changes are saved at the new place. Changes follow one another. GM only.
+ * @returns {Promise<void>}
  */
-export async function onGMDataLocationChanged() {
-  if ( !game.user.isGM || !stores.size ) return;
+export function onGMDataLocationChanged() {
+  if ( !game.user.isGM || !stores.size ) return Promise.resolve();
+  const loaded = switching.then(switchLocation);
+  // The offer to copy is not part of the change: saving (flushGMData) waits for the change, not for the GM's answer.
+  switching = loaded.catch(() => {});
+  return loaded.then(offerCopy);
+}
+
+/**
+ * Change to the storage location of the settings. First no save starts any more, and saves that run finish at the
+ * old place (each keeps the place it started at); changes made meanwhile only queue up. Then the new place is
+ * loaded and the queue goes on there.
+ * @returns {Promise<Map<string, KindStore>>}  The stores of the previous place.
+ */
+async function switchLocation() {
+  moving = true;
+  try {
+    for ( const store of stores.values() ) {
+      clearTimeout(store.timer);
+      store.timer = null;
+    }
+    await Promise.all([...stores.values()].map(waitForSave));
+  } finally {
+    moving = false;
+  }
   const previous = new Map();
   for ( const [key, store] of stores ) {
     clearTimeout(store.timer);
     previous.set(key, store);
     const fresh = createStore(store.kind, store.name);
-    fresh.queue = store.queue;
+    // A copy: a save of the old store that outlasted the wait takes its operations off its own queue only.
+    fresh.queue = store.queue.slice();
     fresh.firstAt = store.firstAt;
     fresh.lastAt = store.lastAt;
     stores.set(key, fresh);
   }
   await (started = loadAll());
+  return previous;
+}
+
+/**
+ * After a change of the storage location, ask the active GM whether to copy the kinds that the new place lacks.
+ * @param {Map<string, KindStore>} previous  The stores of the previous place.
+ */
+async function offerCopy(previous) {
   if ( !game.users.activeGM?.isSelf ) return;
   // Named files (a running recording) go on at the new place with what is still queued; only the kinds are offered.
   const missing = [...stores.values()].filter(store => !store.name && (store.phase === "ready")
@@ -744,8 +807,8 @@ export async function onGMDataLocationChanged() {
   if ( !missing.length ) return;
   const take = await foundry.applications.api.DialogV2.confirm({
     window: {title: game.i18n.localize("STAGECRAFT.GMData.Move.Title")},
-    content: `<p>${game.i18n.format("STAGECRAFT.GMData.Move.Content", {folder: location.folder,
-      kinds: missing.map(store => game.i18n.localize(`STAGECRAFT.GMData.Kind.${store.kind}`)).join(", ")})}</p>`,
+    content: `<p>${foundry.utils.escapeHTML(game.i18n.format("STAGECRAFT.GMData.Move.Content", {folder: location.folder,
+      kinds: missing.map(store => game.i18n.localize(`STAGECRAFT.GMData.Kind.${store.kind}`)).join(", ")}))}</p>`,
     yes: {label: game.i18n.localize("STAGECRAFT.GMData.Move.Copy")},
     no: {label: game.i18n.localize("STAGECRAFT.GMData.Move.Skip")},
     rejectClose: false
@@ -756,6 +819,16 @@ export async function onGMDataLocationChanged() {
     store.queue = [];
     await changeGMData(store.kind, [{op: "replace", data: previous.get(store.kind).data}]);
   }
+}
+
+/**
+ * Wait until a running save of a store has ended, at most FLUSH_WAIT_LIMIT. One that takes longer still saves at its
+ * own place; its operations then stay queued for the new place as well and are saved there once more.
+ * @param {KindStore} store
+ */
+async function waitForSave(store) {
+  const deadline = Date.now() + FLUSH_WAIT_LIMIT;
+  while ( store.saving && (Date.now() < deadline) ) await new Promise(resolve => setTimeout(resolve, 50));
 }
 
 /* -------------------------------------------- */

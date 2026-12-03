@@ -16,7 +16,7 @@ export async function saveStagePreset() {
   const had = Boolean(entry && getLightPresets()[presetKey(entry)]);
   const {lights, walls} = await savePreset(getStageScene(), entry);
   const message = (lights || walls) ? "Saved" : (had ? "Removed" : "Nothing");
-  ui.notifications.info(game.i18n.format(`STAGECRAFT.Lights.${message}`, {lights, walls, file: entry.file}));
+  ui.notifications.info(`STAGECRAFT.Lights.${message}`, {format: {lights, walls, file: entry.file}});
 }
 
 /**

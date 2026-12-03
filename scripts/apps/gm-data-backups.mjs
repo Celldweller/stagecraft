@@ -7,10 +7,12 @@
  */
 import { MODULE_ID } from "../constants.mjs";
 import { GM_DATA_STATE_HOOK, getGMDataState, listGMDataBackups, restoreGMDataBackup } from "../gm-data.mjs";
+import { SingleWindowMixin, isOpen } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-export class GMDataBackups extends HandlebarsApplicationMixin(ApplicationV2) {
+export class GMDataBackups extends SingleWindowMixin(HandlebarsApplicationMixin(ApplicationV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -38,13 +40,6 @@ export class GMDataBackups extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** @type {number|null} */
   #hookId = null;
-
-  /** Settings menus create a new instance on every click; reuse an open window instead. */
-  async render(options, _options) {
-    const existing = foundry.applications.instances.get(this.id);
-    if ( existing && (existing !== this) && existing.rendered ) return existing.render(options, _options);
-    return super.render(options, _options);
-  }
 
   /** @inheritDoc */
   async _prepareContext(options) {
@@ -86,9 +81,9 @@ export class GMDataBackups extends HandlebarsApplicationMixin(ApplicationV2) {
 
   async #refresh() {
     this.#backups = null;
-    if ( this.rendered ) this.render();
+    if ( isOpen(this) ) this.render();
     this.#backups = await listGMDataBackups();
-    if ( this.rendered ) this.render();
+    if ( isOpen(this) ) this.render();
   }
 
   /**
@@ -109,9 +104,9 @@ export class GMDataBackups extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( !confirmed ) return;
     try {
       await restoreGMDataBackup(backup);
-      ui.notifications.info(game.i18n.format("STAGECRAFT.GMData.Backups.Restored", {kind, date}));
+      ui.notifications.info("STAGECRAFT.GMData.Backups.Restored", {format: {kind, date}});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 }

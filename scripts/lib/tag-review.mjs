@@ -7,7 +7,7 @@
  * - An orphan is a tagged path that the index no longer contains (file renamed, moved or deleted).
  *   If its file name occurs exactly once in the index and among the orphans, the tags can move to that file.
  */
-import { parseStagePath } from "./filenames.mjs";
+import { compareBase, compareNatural, parseStagePath } from "./filenames.mjs";
 import { collectSuggestions, normalizeTag, normalizeTagList } from "./tags.mjs";
 
 /** Most dismissed tags kept; older ones fall off the front. */
@@ -57,7 +57,7 @@ export function pendingSuggestions(entries, tagMap, {root="", dismissed=[]} = {}
     const open = [...new Set(paths)].filter(path => !(tagMap[path] ?? []).some(t => keyOf(t) === key));
     if ( open.length ) result.push({tag, paths: open});
   }
-  return result.sort((a, b) => a.tag.localeCompare(b.tag, "en", {sensitivity: "base"}));
+  return result.sort((a, b) => compareBase(a.tag, b.tag));
 }
 
 /**
@@ -132,7 +132,7 @@ export function findOrphans(tagMap, indexEntries) {
     if ( (candidates.length === 1) && (orphanFiles.get(file) === 1) ) moves.push({from: path, to: candidates[0], tags});
     else lost.push({path, tags, reason: candidates.length ? "Ambiguous" : "NotFound"});
   }
-  const byPath = (a, b) => a.localeCompare(b, "en", {numeric: true, sensitivity: "base"});
+  const byPath = compareNatural;
   moves.sort((a, b) => byPath(a.from, b.from));
   lost.sort((a, b) => byPath(a.path, b.path));
   return {moves, lost};

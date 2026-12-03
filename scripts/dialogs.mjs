@@ -106,9 +106,9 @@ function resolve(dialog) {
     throw new Error(game.i18n.format("STAGECRAFT.Dialogs.NoCards", {name: dialog.name}));
   }
   if ( resolved.missing.length ) {
-    ui.notifications.warn(game.i18n.format("STAGECRAFT.Dialogs.MissingCards", {
+    ui.notifications.warn("STAGECRAFT.Dialogs.MissingCards", {format: {
       name: dialog.name, cards: resolved.missing.map(c => imageLabel(c, "cards")).join(", ")
-    }));
+    }});
   }
   return resolved;
 }
@@ -129,9 +129,9 @@ export async function showDialog(ref, {beforeStageSwitch} = {}) {
   const {cards, speaking} = resolve(dialog);
   const stage = dialog.stage ? resolveImage(dialog.stage, byKey(getStageIndex())) : null;
   if ( dialog.stage && !stage ) {
-    ui.notifications.warn(game.i18n.format("STAGECRAFT.Dialogs.MissingStage", {
+    ui.notifications.warn("STAGECRAFT.Dialogs.MissingStage", {format: {
       name: dialog.name, stage: imageLabel(dialog.stage, "stages")
-    }));
+    }});
   }
   if ( stage && (stage !== getStageSrc()) ) {
     if ( beforeStageSwitch && !(await beforeStageSwitch(stage)) ) return false;

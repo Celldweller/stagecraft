@@ -19,6 +19,7 @@ import { getTileImage } from "../thumbnails.mjs";
 import { getKnownTags } from "../tag-store.mjs";
 import { getDraft, setDraftDialog } from "../card-draft.mjs";
 import { SuggestionList } from "./suggestion-list.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin, DialogV2 } = foundry.applications.api;
 
@@ -290,7 +291,7 @@ export class DialogProperties extends HandlebarsApplicationMixin(ApplicationV2) 
       const id = await saveDialog({...changes, cards: this.#create?.cards ?? [], speaker: this.#create?.speaker});
       if ( this.#create?.fromDraft && getDraft() ) await setDraftDialog(id);
     }
-    ui.notifications.info(game.i18n.format("STAGECRAFT.Dialogs.Saved", {name: changes.name.trim()}));
+    ui.notifications.info("STAGECRAFT.Dialogs.Saved", {format: {name: changes.name.trim()}});
   }
 
   /** @this {DialogProperties} */
@@ -302,7 +303,7 @@ export class DialogProperties extends HandlebarsApplicationMixin(ApplicationV2) 
       await deleteDialog(dialog.id);
       await this.close();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 }

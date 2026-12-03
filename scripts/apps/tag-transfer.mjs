@@ -1,36 +1,43 @@
 /**
  * "Export / import tags" window (GM only), opened from the module settings.
  *
- * - Export: one entry per stage and card tile, all tiles or only those without tags (format `stagecraft-tags`
+ * - Export: one entry per stage, card and handout tile, all tiles or only those without tags (format `stagecraft-tags`
  *   version 2, see lib/tag-transfer.mjs), downloaded as a file to be filled in outside Foundry.
  * - Import: the file is read in the browser and checked against the fixed schema. Version 2 is matched to the tiles
  *   by name, version 1 (path → tags, e.g. from the Eagle script) to the files by path, then unique file name. A
  *   preview shows the changes (per tile for version 2, tags new to the world marked); only "Apply" writes, in one
  *   change. "Merge" is preselected; an empty entry never changes anything.
- * - A rescan of stages or cards renders the window again (counts, preview, and the import once an index exists).
+ * - A rescan of stages, cards or handouts renders the window again (counts, preview, and the import once an index
+ *   exists).
  * - Paths and tags reach the DOM through escaped Handlebars output `{{ }}` only.
  */
 import { MODULE_ID } from "../constants.mjs";
-import { allIndexedEntries, cardIndex, getCardIndex, getStageIndex, stageIndex } from "../media-index.mjs";
+import { MEDIA_INDEXES, allIndexedEntries, getCardIndex, getHandoutIndex, getStageIndex } from "../media-index.mjs";
 import { getTagMap, updateTags } from "../tag-store.mjs";
 import { matchImportEntries, planTagImport, validateTagImport } from "../lib/tags.mjs";
 import {
   TILE_EXPORT_VERSION, TILE_KINDS, buildTileExport, groupChangesByTile, matchTileImport, tileHasTags,
   validateTileImport
 } from "../lib/tag-transfer.mjs";
+import { SingleWindowMixin } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
 /**
- * The tiles and files an import can be matched to: stages and cards, as far as they are read.
- * @returns {{tiles: {stages: object[], cards: object[]}, entries: import("../lib/filenames.mjs").StageEntry[]}|null}
- *   Null while neither index is read.
+ * The tiles and files an import can be matched to: stages, cards and handouts, as far as they are read.
+ * @returns {{tiles: {stages: object[], cards: object[], handouts: object[]},
+ *   entries: import("../lib/filenames.mjs").StageEntry[]}|null}  Null while no index is read.
  */
 function knownFiles() {
   const stages = getStageIndex();
   const cards = getCardIndex();
-  if ( !stages && !cards ) return null;
-  return {tiles: {stages: stages?.locations ?? [], cards: cards?.locations ?? []}, entries: allIndexedEntries()};
+  const handouts = getHandoutIndex();
+  if ( !stages && !cards && !handouts ) return null;
+  return {
+    tiles: {stages: stages?.locations ?? [], cards: cards?.locations ?? [], handouts: handouts?.locations ?? []},
+    entries: allIndexedEntries()
+  };
 }
 
 /** Largest import file accepted; an export of 20 000 files with a few tags each stays well below. */
@@ -39,7 +46,7 @@ const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 /** Rows of a preview list shown at most; the rest is counted. */
 const MAX_PREVIEW_ROWS = 200;
 
-export class TagTransferConfig extends HandlebarsApplicationMixin(ApplicationV2) {
+export class TagTransferConfig extends SingleWindowMixin(HandlebarsApplicationMixin(ApplicationV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -82,20 +89,14 @@ export class TagTransferConfig extends HandlebarsApplicationMixin(ApplicationV2)
   /** @type {[string, number][]}  Index hooks of this window: name and id. */
   #hooks = [];
 
-  /** Settings menus create a new instance on every click; reuse an open window instead. */
-  async render(options, _options) {
-    const existing = foundry.applications.instances.get(this.id);
-    if ( existing && (existing !== this) && existing.rendered ) return existing.render(options, _options);
-    return super.render(options, _options);
-  }
-
   /** @inheritDoc */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
     const index = knownFiles();
     const tagMap = getTagMap();
     const preview = (this.#import && index) ? this.#preview(index, tagMap) : null;
-    const read = {stages: Boolean(getStageIndex()), cards: Boolean(getCardIndex())};
+    const read = {stages: Boolean(getStageIndex()), cards: Boolean(getCardIndex()),
+      handouts: Boolean(getHandoutIndex())};
     const counts = TILE_KINDS.map(kind => {
       const label = game.i18n.localize(`STAGECRAFT.TagTransfer.Kind.${kind}`);
       if ( !read[kind] ) return game.i18n.format("STAGECRAFT.TagTransfer.NotRead", {kind: label});
@@ -183,7 +184,7 @@ export class TagTransferConfig extends HandlebarsApplicationMixin(ApplicationV2)
   /** @inheritDoc */
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
-    this.#hooks = [stageIndex.hook, cardIndex.hook].map(name => [name, Hooks.on(name, () => {
+    this.#hooks = MEDIA_INDEXES.map(index => index.hook).map(name => [name, Hooks.on(name, () => {
       if ( this.element?.isConnected ) this.render();
     })]);
   }
@@ -264,10 +265,10 @@ export class TagTransferConfig extends HandlebarsApplicationMixin(ApplicationV2)
     try {
       await updateTags(changeSet);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
       return;
     }
-    ui.notifications.info(game.i18n.format("STAGECRAFT.TagTransfer.Applied", {count}));
+    ui.notifications.info("STAGECRAFT.TagTransfer.Applied", {format: {count}});
     this.#import = null;
     this.render();
   }

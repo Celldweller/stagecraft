@@ -1,9 +1,10 @@
 /**
- * Quick search (GM only): a field in the middle of the screen that finds stages, cards and saved dialogs while
- * typing, at most five of each, with the browsers' search (lib/quick-search.mjs). ↑↓ choose a result; Enter or a
- * click does what a click does in the browser, then the search closes: a stage is shown (with the questions about
+ * Quick search (GM only): a field in the middle of the screen that finds stages, cards, saved dialogs and handouts
+ * while typing, at most five of each, with the browsers' search (lib/quick-search.mjs). ↑↓ choose a result; Enter or
+ * a click does what a click does in the browser, then the search closes: a stage is shown (with the questions about
  * unsaved lights and the end of the dialog), a card shown or hidden (in planning mode in the draft), a dialog shown
- * (in planning mode loaded into the draft). Esc or a click beside it closes it.
+ * (in planning mode loaded into the draft), a handout shown to everyone or taken away. Esc or a click beside it closes
+ * it.
  *
  * A modal <dialog> without frame: the page behind is inert while it is open, and the browser gives the focus back
  * when it closes. The focus stays in the input; the chosen result is its active descendant (a combobox with a
@@ -11,19 +12,23 @@
  */
 import { MODULE_ID } from "../constants.mjs";
 import { getSetting } from "../settings.mjs";
-import { getCardIndex, getStageIndex } from "../media-index.mjs";
-import { getTags } from "../tag-store.mjs";
+import { getCardIndex, getHandoutIndex, getStageIndex } from "../media-index.mjs";
+import { getTagMap, getTags } from "../tag-store.mjs";
 import { editDialog, getDialogs, showDialog } from "../dialogs.mjs";
 import { resolveDialog } from "../lib/dialogs.mjs";
 import { getShownCards, toggleShownCard } from "../card-layer.mjs";
 import { getDraft, isPlanning, toggleDraftCard } from "../card-draft.mjs";
 import { getCurrentStage, getStageNames, switchStage } from "../stage-scene.mjs";
+import { getHandoutNames, getShownHandout, toggleShownHandout } from "../handout-layer.mjs";
 import { getTileImage, loadThumbnails } from "../thumbnails.mjs";
 import { MAX_SHOWN_CARDS } from "../lib/cards.mjs";
 import { normalizeScopes } from "../lib/filter.mjs";
 import { fileStem } from "../lib/session.mjs";
-import { findDialogs, findLocations, stepActive } from "../lib/quick-search.mjs";
+import { findDialogs, prepareLocations, searchLocations, stepActive } from "../lib/quick-search.mjs";
 import { askEndDialog, confirmLights } from "./stage-prompts.mjs";
+import { retryFailedImages } from "./image-retry.mjs";
+import { isOpen } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -57,11 +62,36 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
   static async open() {
     if ( !game.user.isGM ) return null;
     const open = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
-    if ( open?.state === ApplicationV2.RENDER_STATES.RENDERED ) {
+    if ( isOpen(open) ) {
       open.#input()?.focus();
       return open;
     }
     return (open ?? new this()).render({force: true});
+  }
+
+  /**
+   * The search text of the stages, cards and handouts (`prepareLocations`), by kind, with what it was built from;
+   * built again only when the index, the tags, the names or the base label changed (each change brings new objects).
+   * @type {Map<string, {inputs: unknown[], prepared: import("../lib/quick-search.mjs").PreparedLocation[]}>}
+   */
+  #prepared = new Map();
+
+  /**
+   * @param {string} kind
+   * @param {import("../lib/filenames.mjs").StageLocation[]|undefined} locations
+   * @param {object} options  For `prepareLocations`.
+   * @param {unknown[]} inputs  Everything the result depends on besides `locations`.
+   * @returns {import("../lib/quick-search.mjs").PreparedLocation[]}
+   */
+  #prepare(kind, locations, options, inputs) {
+    const all = [locations, getTagMap(), options.baseLabel, ...inputs];
+    const cached = this.#prepared.get(kind);
+    if ( cached && (cached.inputs.length === all.length) && cached.inputs.every((v, i) => v === all[i]) ) {
+      return cached.prepared;
+    }
+    const prepared = prepareLocations(locations, options);
+    this.#prepared.set(kind, {inputs: all, prepared});
+    return prepared;
   }
 
   /** What has been typed. */
@@ -110,9 +140,10 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
       const current = getCurrentStage()?.variantPath ?? null;
 
       // Stages: named like in the session strip, "Stage name (file)" or the file without its extension.
-      add("stages", findLocations(getStageIndex()?.locations, query, {
-        scopes, tagsOf: getTags, baseLabel,
-        nameOf: location => [names[location.key], location.name].filter(Boolean).join(" "),
+      const stages = this.#prepare("stages", getStageIndex()?.locations, {tagsOf: getTags, baseLabel,
+        nameOf: location => [names[location.key], location.name].filter(Boolean).join(" ")}, [names]);
+      add("stages", searchLocations(stages, query, {
+        scopes,
         labelOf: (location, variant) => {
           const file = fileStem(variant.preferred.file, variant.preferred.ext);
           return names[location.key] ? `${names[location.key]} (${file})` : file;
@@ -122,7 +153,8 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
 
       // Cards: a click shows or hides the card, in planning mode in the draft; the action says which.
       const find = (state, entry) => state?.cards.find(c => (c.key === entry.key) && (c.path === entry.path));
-      add("cards", findLocations(getCardIndex()?.locations, query, {scopes, tagsOf: getTags, baseLabel}), entry => {
+      const cardRecords = this.#prepare("cards", getCardIndex()?.locations, {tagsOf: getTags, baseLabel}, []);
+      add("cards", searchLocations(cardRecords, query, {scopes}), entry => {
         const shown = find(live, entry);
         const drafted = find(draft, entry);
         const working = draft ? drafted : shown;
@@ -143,6 +175,24 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
           current: live.dialog === dialog.id, drafted: Boolean(draft) && (draft.dialog === dialog.id),
           action: t(planning ? "Action.Load" : "Action.Show")};
       });
+      // Handouts: named like the stages, "Name (file)" or the file without its extension, and found by both; a click
+      // shows one to everyone, or takes away the one on show.
+      const handout = getShownHandout();
+      const handoutNames = getHandoutNames();
+      const handouts = this.#prepare("handouts", getHandoutIndex()?.locations, {tagsOf: getTags, baseLabel,
+        nameOf: location => [handoutNames[location.key], location.name].filter(Boolean).join(" ")}, [handoutNames]);
+      add("handouts", searchLocations(handouts, query, {
+        scopes,
+        labelOf: (location, variant) => {
+          const file = fileStem(variant.preferred.file, variant.preferred.ext);
+          return handoutNames[location.key] ? `${handoutNames[location.key]} (${file})` : file;
+        }
+      }),
+        entry => {
+          const on = (handout?.key === entry.key) && (handout.path === entry.path);
+          return {key: entry.key, path: entry.path, label: entry.label, src: getTileImage(entry.path), current: on,
+            action: t(on ? "Action.CloseHandout" : "Action.Show")};
+        });
     }
     this.#active = this.#results.length ? Math.min(Math.max(this.#active, 0), this.#results.length - 1) : -1;
     return {
@@ -164,6 +214,8 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onFirstRender(context, options);
     const dialog = this.element;
     dialog.setAttribute("aria-label", context.label);
+    // A thumbnail that fails to load is tried again, then replaced by the original.
+    retryFailedImages(dialog);
     // A click beside it closes it (with Esc as a close request of the browser); without `closedby` in this browser
     // (Safari), a press and release outside its box do the same.
     dialog.setAttribute("closedby", "any");
@@ -181,7 +233,7 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     // Closed by the browser (a click beside it): the application closes too.
     dialog.addEventListener("close", () => {
-      if ( this.state === ApplicationV2.RENDER_STATES.RENDERED ) this.close();
+      if ( isOpen(this) ) this.close();
     });
     dialog.addEventListener("input", event => {
       if ( !event.target.matches?.("input[data-role=query]") ) return;
@@ -293,14 +345,15 @@ export class QuickSearch extends HandlebarsApplicationMixin(ApplicationV2) {
       else if ( result.kind === "cards" ) {
         const card = {key: result.key, path: result.path};
         const done = isPlanning() ? await toggleDraftCard(card) : await toggleShownCard(card);
-        if ( !done ) ui.notifications.warn(game.i18n.format("STAGECRAFT.CardBrowser.TooMany", {max: MAX_SHOWN_CARDS}));
+        if ( !done ) ui.notifications.warn("STAGECRAFT.CardBrowser.TooMany", {format: {max: MAX_SHOWN_CARDS}});
       }
       else if ( result.kind === "dialogs" ) {
         if ( isPlanning() ) await editDialog(result.id);
         else await showDialog(result.id, {beforeStageSwitch: confirmLights});
       }
+      else if ( result.kind === "handouts" ) await toggleShownHandout({key: result.key, path: result.path});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 

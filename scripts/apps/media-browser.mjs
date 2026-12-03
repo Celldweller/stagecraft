@@ -1,6 +1,6 @@
 /**
- * Shared base of the stage browser and the card browser (GM only): image tiles with tag labels, filter bar with
- * suggestions and chips, selection for tagging, rescan, thumbnails.
+ * Shared base of the stage browser, the card browser and the handout browser (GM only): image tiles with tag labels,
+ * filter bar with suggestions and chips, selection for tagging, rescan, thumbnails.
  *
  * Rendering notes:
  * - Tiles show thumbnails from the cache folder only (see thumbnails.mjs). A tile without thumbnail shows a
@@ -38,8 +38,17 @@ import { hideImagePeek, showImagePeek } from "./image-peek.mjs";
 import {
   THUMBNAILS_HOOK, getThumbnailStatus, getTileImage, loadThumbnails, requestThumbnails
 } from "../thumbnails.mjs";
+import { retryFailedImages } from "./image-retry.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+
+/** Per kind of browser: its client settings (window, sort) and the prefix of its element ids. */
+const KIND_CONFIG = Object.freeze({
+  stages: Object.freeze({window: "stageBrowserWindow", sort: "stageBrowserSort", idPrefix: "stage"}),
+  cards: Object.freeze({window: "cardBrowserWindow", sort: "cardBrowserSort", idPrefix: "card"}),
+  handouts: Object.freeze({window: "handoutBrowserWindow", sort: "handoutBrowserSort", idPrefix: "handout"})
+});
 
 /** Tiles rendered without deferral; roughly the first screenful at default window size. */
 export const EAGER_TILES = 24;
@@ -158,7 +167,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   };
 
-  /** Which index the browser shows. @type {"stages"|"cards"} */
+  /** Which index the browser shows. @type {"stages"|"cards"|"handouts"} */
   static KIND = "stages";
 
   /** Localization section with this browser's own texts; missing keys fall back to "Browser". */
@@ -177,7 +186,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Client setting with the place and size of this browser's window. */
   static get WINDOW_SETTING() {
-    return (this.KIND === "cards") ? "cardBrowserWindow" : "stageBrowserWindow";
+    return KIND_CONFIG[this.KIND].window;
   }
 
   /** Current search query; kept across re-renders. */
@@ -227,7 +236,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   #suggestions = [];
   #active = -1;
 
-  /** @returns {"stages"|"cards"} */
+  /** @returns {"stages"|"cards"|"handouts"} */
   get kind() {
     return this.constructor.KIND;
   }
@@ -237,9 +246,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     return indexOf(this.kind);
   }
 
-  /** Prefix of element ids, so both browsers can be open at once. */
+  /** Prefix of element ids, so the browsers can be open at once. */
   get idPrefix() {
-    return `${MODULE_ID}-${(this.kind === "cards") ? "card" : "stage"}`;
+    return `${MODULE_ID}-${KIND_CONFIG[this.kind].idPrefix}`;
   }
 
   /**
@@ -356,6 +365,8 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
     this._createContextMenu(() => this.#tileContextOptions(), ".stage-tile", {fixed: true});
+    // A tile's thumbnail that fails to load is tried again, then replaced by the original.
+    retryFailedImages(this.element);
     // A click on a tag label of a tile adds that tag to the filter, instead of what a click on the tile does (show,
     // select). Caught before Foundry's actions; the labels sit inside the tile button, so they are not buttons.
     this.element.addEventListener("click", event => {
@@ -401,6 +412,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     ];
     this.#hookIds = hooks.map(([hook, fn]) => [hook, Hooks.on(hook, fn)]);
     this.#markRecording();
+    // The thumbnail listing may have finished while the window rendered, before its hooks were registered (e.g. right
+    // after a rescan, which starts the listing): render the grid once with the thumbnails it missed.
+    if ( thumbState(getThumbnailStatus()) !== this.#renderedThumbState ) this.render({parts: ["grid"]});
     this.#loadThumbnails();
   }
 
@@ -494,7 +508,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Client setting with this browser's sort choice. */
   get #sortSetting() {
-    return (this.kind === "cards") ? "cardBrowserSort" : "stageBrowserSort";
+    return KIND_CONFIG[this.kind].sort;
   }
 
   /** @returns {string[]}  Prefixes offered for grouping: the tag order, then the others used by the tiles. */
@@ -893,11 +907,13 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     const pinned = this.#pinnedChips();
     const id = chipId(chip);
     const next = pinned.some(c => chipId(c) === id) ? pinned.filter(c => chipId(c) !== id) : [...pinned, chip];
-    const value = {stages: normalizeChips(stored.stages), cards: normalizeChips(stored.cards), [this.kind]: next};
+    // Every browser's pinned chips stay; only this browser's change.
+    const value = Object.fromEntries(Object.keys(KIND_CONFIG).map(kind => [kind, normalizeChips(stored[kind])]));
+    value[this.kind] = next;
     try {
       await setSetting("pinnedFilters", value);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -969,8 +985,19 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     showImagePeek({
       original: path,
       thumb: this._tileImage(path),
-      caption: variant ? `${record.name} – ${variant.label}` : record.name
+      caption: variant ? `${record.name} – ${variant.label}` : record.name,
+      ...this._peekExtras(path)
     }, release);
+  }
+
+  /**
+   * More for the large preview of an image of this browser (see showImagePeek), e.g. a handout's frame.
+   * @param {string} _path
+   * @returns {object}
+   * @protected
+   */
+  _peekExtras(_path) {
+    return {};
   }
 
   /**
@@ -1227,7 +1254,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await retryGMData();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -1237,7 +1264,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     try {
       await setSetting(setting, !getSetting(setting));
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
     this.#markHeaderToggles();
   }
@@ -1306,7 +1333,8 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     showImagePeek({
       original: target.dataset.path,
       thumb: this._tileImage(target.dataset.path),
-      caption: label ? `${name} – ${label}` : name
+      caption: label ? `${name} – ${label}` : name,
+      ...this._peekExtras(target.dataset.path)
     });
     return true;
   }
@@ -1413,7 +1441,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       const index = await this.mediaIndex.rescan();
       ui.notifications.info(this._t("Rescanned", {count: index.entries.length}));
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     } finally {
       this.#scanning = false;
       this.render();

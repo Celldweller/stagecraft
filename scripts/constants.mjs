@@ -8,3 +8,9 @@ export const MODULE_ID = "stagecraft";
 
 /** The socket event name Foundry registers for this module (`"socket": true`). */
 export const SOCKET_NAME = `module.${MODULE_ID}`;
+
+/**
+ * Hook called when the tile layout of the handout browser changes. Here and not in the browser, so the entry point
+ * names it without loading the GM's windows.
+ */
+export const HANDOUT_BROWSER_LAYOUT_HOOK = `${MODULE_ID}.handoutBrowserLayoutUpdated`;
