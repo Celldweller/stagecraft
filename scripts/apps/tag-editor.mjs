@@ -20,6 +20,7 @@ import { applyTagEdit, renameChips, summarizeTags, tagUsesOutside } from "../lib
 import { normalizeChips } from "../lib/filter.mjs";
 import { normalizeTag, splitTag, tagKind } from "../lib/tags.mjs";
 import { SuggestionList } from "./suggestion-list.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -31,12 +32,12 @@ const variantKey = variant => (variant === null ? "" : keyOf(variant));
 export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
-   * @param {{locationKeys: string[], kind?: "stages"|"cards"}} options
+   * @param {{locationKeys: string[], kind?: "stages"|"cards"|"handouts"}} options
    */
   constructor({locationKeys, kind="stages", ...options} = {}) {
     super(options);
     this.#locationKeys = [...new Set(locationKeys ?? [])];
-    this.#kind = (kind === "cards") ? "cards" : "stages";
+    this.#kind = ["cards", "handouts"].includes(kind) ? kind : "stages";
   }
 
   /** @override */
@@ -76,7 +77,7 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * Open the editor for some locations or cards. An open editor is replaced, since its selection is outdated.
    * @param {string[]} locationKeys
-   * @param {{kind?: "stages"|"cards"}} [options]
+   * @param {{kind?: "stages"|"cards"|"handouts"}} [options]
    */
   static async open(locationKeys, {kind="stages"} = {}) {
     const existing = foundry.applications.instances.get(TagEditor.DEFAULT_OPTIONS.id);
@@ -124,7 +125,8 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   get title() {
     const locations = this.#locations();
     if ( locations.length === 1 ) return game.i18n.format("STAGECRAFT.Tags.TitleOne", {name: locations[0].name});
-    const key = (this.#kind === "cards") ? "STAGECRAFT.Tags.TitleManyCards" : "STAGECRAFT.Tags.TitleMany";
+    const key = {cards: "STAGECRAFT.Tags.TitleManyCards", handouts: "STAGECRAFT.Tags.TitleManyHandouts"}[this.#kind]
+      ?? "STAGECRAFT.Tags.TitleMany";
     return game.i18n.format(key, {count: locations.length});
   }
 
@@ -489,7 +491,7 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
         await this.#renamePinned(everywhere);
       }
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
       return;
     }
     const notes = [
@@ -501,20 +503,18 @@ export class TagEditor extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Rename tags in the pinned filters of both browsers (world setting).
+   * Rename tags in the pinned filters of every browser (world setting).
    * @param {import("../lib/tag-edit.mjs").TagRename[]} renames
    */
   async #renamePinned(renames) {
     const stored = getSetting("pinnedFilters") ?? {};
-    const stages = normalizeChips(stored.stages);
-    const cards = normalizeChips(stored.cards);
-    const nextStages = renameChips(stages, renames);
-    const nextCards = renameChips(cards, renames);
-    if ( !nextStages && !nextCards ) return;
-    await setSetting("pinnedFilters", {
-      ...stored,
-      stages: normalizeChips(nextStages ?? stages),
-      cards: normalizeChips(nextCards ?? cards)
-    });
+    const next = {};
+    for ( const kind of ["stages", "cards", "handouts"] ) {
+      const chips = normalizeChips(stored[kind]);
+      const renamed = renameChips(chips, renames);
+      if ( renamed ) next[kind] = normalizeChips(renamed);
+    }
+    if ( !Object.keys(next).length ) return;
+    await setSetting("pinnedFilters", {...stored, ...next});
   }
 }

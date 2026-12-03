@@ -4,26 +4,16 @@
  * Console messages are developer logs and stay in English on purpose:
  * translations are not loaded yet when the `init` hook runs.
  */
-import { MODULE_ID } from "./constants.mjs";
+import { HANDOUT_BROWSER_LAYOUT_HOOK, MODULE_ID } from "./constants.mjs";
 import { getSetting, registerSettings } from "./settings.mjs";
 import {
-  cardIndex, getCardIndex, getStageIndex, invalidateStageIndex, rescanCards, rescanStages, stageIndex
+  MEDIA_INDEXES, cardIndex, getCardIndex, getHandoutIndex, getStageIndex, handoutIndex, invalidateStageIndex,
+  rescanCards, rescanHandouts, rescanStages
 } from "./media-index.mjs";
-import { StageBrowser } from "./apps/stage-browser.mjs";
-import { CardBrowser } from "./apps/card-browser.mjs";
-import { SessionStrip } from "./apps/session-strip.mjs";
-import { QuickSearch } from "./apps/quick-search.mjs";
-import { ThumbnailCacheConfig } from "./apps/thumbnail-cache.mjs";
-import { TagTransferConfig } from "./apps/tag-transfer.mjs";
-import { TagReview } from "./apps/tag-review.mjs";
-import { GMDataBackups } from "./apps/gm-data-backups.mjs";
-import { SessionLogList, offerDownload, readLog, toggleRecording } from "./apps/session-logs.mjs";
 import {
   getRecording, onSessionLogSettingChanged, registerSessionLog, startRecording, stopRecording
 } from "./session-log.mjs";
 import { onDismissedChanged } from "./tag-review.mjs";
-import { StageSceneConfig } from "./apps/stage-scene-config.mjs";
-import { NameTagConfig } from "./apps/name-tag-config.mjs";
 import { onNameTagsSettingChanged, registerAnonymousCards, setNamesKnown } from "./anonymous-cards.mjs";
 import { isNameUnknown, onUnknownNamesChanged } from "./name-tags.mjs";
 import {
@@ -43,6 +33,10 @@ import {
   setDraftCardHidden, showDraft, startDraft, toggleDraftCard, toggleDraftSpeaking
 } from "./card-draft.mjs";
 import { registerSidebarCollapse } from "./sidebar-collapse.mjs";
+import {
+  HANDOUT_HOOK, HANDOUT_NAMES_HOOK, closeHandout, getHandoutNames, getShownHandout, onCloseHandoutKey,
+  onHandoutLayoutChanged, onShownHandoutChanged, registerHandoutLayer, setHandoutName, showHandout, toggleShownHandout
+} from "./handout-layer.mjs";
 import { groupSettings, showStageScene } from "./settings-layout.mjs";
 import { getHistory, onCardHistoryChanged, restoreHistory } from "./card-history.mjs";
 import {
@@ -56,15 +50,84 @@ import {
 import {
   getThumbnailStatus, invalidateThumbnails, loadThumbnails, refreshThumbnailPlan, requestThumbnails, thumbStore
 } from "./thumbnails.mjs";
+import { isOpen } from "./apps/app-state.mjs";
+import { notifyError } from "./notify.mjs";
+
+/* -------------------------------------------- */
+/*  The GM's windows, loaded only for GMs       */
+/* -------------------------------------------- */
+
+/** @type {Promise<typeof import("./apps/gm-apps.mjs")>|null} */
+let gmApps = null;
+
+/**
+ * Load the GM's windows (apps/gm-apps.mjs) and their stylesheet, once. Players get null and load nothing: the
+ * browsers, the session strip, the quick search and the settings windows are the GM's alone. Started in `setup`, the
+ * first hook with `game.user`; everything that opens a window waits for it.
+ * @returns {Promise<typeof import("./apps/gm-apps.mjs")|null>}
+ */
+function loadGMApps() {
+  if ( !game.user?.isGM ) return Promise.resolve(null);
+  gmApps ??= Promise.all([import("./apps/gm-apps.mjs"), loadGMStyles()]).then(([apps]) => apps);
+  return gmApps;
+}
+
+/**
+ * Run something with the GM's windows; null for players.
+ * @template T
+ * @param {(apps: typeof import("./apps/gm-apps.mjs")) => T} fn
+ * @returns {Promise<Awaited<T>|null>}
+ */
+async function withGMApps(fn) {
+  const apps = await loadGMApps();
+  return apps ? fn(apps) : null;
+}
+
+/**
+ * Load the stylesheet of the GM's windows (styles/stagecraft-gm.css) into the cascade layer "modules", the way
+ * Foundry's main page imports the stylesheets of modules (`@import … layer(modules)`), so it ranks like
+ * stagecraft.css. A style element fires "load" once its import is in.
+ * @returns {Promise<void>}
+ */
+function loadGMStyles() {
+  return new Promise((resolve, reject) => {
+    const style = document.createElement("style");
+    style.id = `${MODULE_ID}-gm-styles`;
+    const href = foundry.utils.getRoute(`modules/${MODULE_ID}/styles/stagecraft-gm.css`);
+    style.textContent = `@import url("${href}") layer(modules);`;
+    style.addEventListener("load", () => resolve(), {once: true});
+    style.addEventListener("error", () => reject(new Error(`${MODULE_ID} | The GM stylesheet could not be loaded.`)),
+      {once: true});
+    document.head.append(style);
+  });
+}
+
+/**
+ * A settings menu whose window is one of the GM's: Foundry needs an ApplicationV2 class when the menu is registered
+ * and does `new menu.type()` and `render` on a click; this stand-in loads the windows and opens the real one.
+ * @param {string} name  The window's class in apps/gm-apps.mjs.
+ * @returns {typeof foundry.applications.api.ApplicationV2}
+ */
+function gmMenu(name) {
+  return class GMMenu extends foundry.applications.api.ApplicationV2 {
+    /** @override */
+    async render() {
+      return withGMApps(apps => new apps[name]().render({force: true}));
+    }
+  };
+}
+
+Hooks.once("setup", () => {
+  loadGMApps()?.catch(err => console.error(`${MODULE_ID} | The GM windows could not be loaded.`, err));
+});
 
 Hooks.once("init", () => {
   console.log(`${MODULE_ID} | Initializing`);
   registerSettings({
     onStageConfigChange: invalidateStageIndex,
-    // The variant pattern applies to both indexes.
+    // The variant pattern applies to every index.
     onVariantPatternChange: () => {
-      invalidateStageIndex();
-      cardIndex.invalidate();
+      for ( const index of MEDIA_INDEXES ) index.invalidate();
     },
     onThumbConfigChange: invalidateThumbnails, onTagsChange: onTagsChanged,
     onPinnedChange: () => Hooks.callAll(`${MODULE_ID}.pinnedFiltersUpdated`),
@@ -77,6 +140,7 @@ Hooks.once("init", () => {
     onStageFitChange: refreshView,
     onStageColorsChange: onStageColorsChanged,
     onCardConfigChange: () => cardIndex.invalidate(),
+    onHandoutConfigChange: () => handoutIndex.invalidate(),
     onShownCardsChange: onShownCardsChanged,
     onCardLayoutChange: onCardLayoutChanged,
     onLightPresetsChange: onLightPresetsChanged,
@@ -87,11 +151,15 @@ Hooks.once("init", () => {
     onStageTransitionChange: () => Hooks.callAll(`${MODULE_ID}.stageTransitionUpdated`),
     onGMDataLocationChange: () => onGMDataLocationChanged()
       .catch(err => console.error(`${MODULE_ID} | GM data could not be loaded from the new place.`, err)),
-    onSessionStripLayoutChange: () => SessionStrip.markHotbar(),
+    onSessionStripLayoutChange: () => withGMApps(apps => apps.SessionStrip.markHotbar()),
     // Switched off: a running recording stops, and the download is offered as after any stop.
-    onSessionLogChange: () => onSessionLogSettingChanged().then(name => name && offerDownload(name))
+    onSessionLogChange: () => onSessionLogSettingChanged()
+      .then(name => name && withGMApps(apps => apps.offerDownload(name)))
       .catch(err => console.error(`${MODULE_ID} | The session log could not be stopped.`, err)),
-    onNameTagsChange: onNameTagsSettingChanged
+    onNameTagsChange: onNameTagsSettingChanged,
+    onShownHandoutChange: onShownHandoutChanged,
+    onHandoutLayoutChange: onHandoutLayoutChanged,
+    onHandoutBrowserLayoutChange: () => Hooks.callAll(HANDOUT_BROWSER_LAYOUT_HOOK)
   });
   registerViewLock();
   // Keys for the GM, unbound by default (Configure Controls): end the dialog (empty the cast), end the speaker.
@@ -102,7 +170,7 @@ Hooks.once("init", () => {
     restricted: true,
     onDown: () => {
       if ( !getShownCards().cards.length ) return false;
-      removeAllCards().catch(err => ui.notifications.error(err.message));
+      removeAllCards().catch(err => notifyError(err));
       return true;
     }
   });
@@ -113,9 +181,20 @@ Hooks.once("init", () => {
     restricted: true,
     onDown: () => {
       if ( !getShownCards().speaking ) return false;
-      toggleSpeakingCard(null).catch(err => ui.notifications.error(err.message));
+      toggleSpeakingCard(null).catch(err => notifyError(err));
       return true;
     }
+  });
+  // Take the shown handout away (GM): a key of the GM's choice (unbound by default), and Escape while no window has
+  // the focus. Before Foundry's own Escape (close windows, main menu), which runs only when this one is not used.
+  game.keybindings.register(MODULE_ID, "closeHandout", {
+    name: "STAGECRAFT.Keybindings.CloseHandout.Name",
+    hint: "STAGECRAFT.Keybindings.CloseHandout.Hint",
+    uneditable: [{key: "Escape"}],
+    editable: [],
+    restricted: true,
+    precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL,
+    onDown: onCloseHandoutKey
   });
   // In planning mode: show the draft (unbound by default, like the keys above).
   game.keybindings.register(MODULE_ID, "showDraft", {
@@ -125,22 +204,21 @@ Hooks.once("init", () => {
     restricted: true,
     onDown: () => {
       if ( !getDraft()?.cards.length ) return false;
-      showDraft().catch(err => ui.notifications.error(err.message));
+      showDraft().catch(err => notifyError(err));
       return true;
     }
   });
-  // Open or close the stage browser, the card browser and the session strip, like their buttons (unbound by default).
-  for ( const [key, cls] of [["toggleStageBrowser", StageBrowser], ["toggleCardBrowser", CardBrowser],
-    ["toggleSessionStrip", SessionStrip]] ) {
+  // Open or close the stage, card and handout browsers and the session strip, like their buttons (unbound by default).
+  for ( const {key, app: appName, id} of BROWSER_TOOLS ) {
     game.keybindings.register(MODULE_ID, key, {
       name: `STAGECRAFT.Keybindings.${key}.Name`,
       hint: `STAGECRAFT.Keybindings.${key}.Hint`,
       editable: [],
       restricted: true,
       onDown: () => {
-        const app = openBrowser(cls);
+        const app = openBrowser(id);
         if ( app ) app.close();
-        else cls.open();
+        else withGMApps(apps => apps[appName].open()).catch(err => notifyError(err));
         return true;
       }
     });
@@ -153,7 +231,7 @@ Hooks.once("init", () => {
     editable: [],
     restricted: true,
     onDown: () => {
-      QuickSearch.open().catch(err => ui.notifications.error(err.message));
+      withGMApps(apps => apps.QuickSearch.open()).catch(err => notifyError(err));
       return true;
     }
   });
@@ -162,7 +240,7 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.StageScene.Menu.Label",
     hint: "STAGECRAFT.StageScene.Menu.Hint",
     icon: "fa-solid fa-panorama",
-    type: StageSceneConfig,
+    type: gmMenu("StageSceneConfig"),
     restricted: true
   });
   game.settings.registerMenu(MODULE_ID, "thumbnailCache", {
@@ -170,7 +248,7 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.ThumbCache.Menu.Label",
     hint: "STAGECRAFT.ThumbCache.Menu.Hint",
     icon: "fa-solid fa-images",
-    type: ThumbnailCacheConfig,
+    type: gmMenu("ThumbnailCacheConfig"),
     restricted: true
   });
   game.settings.registerMenu(MODULE_ID, "gmDataBackups", {
@@ -178,7 +256,7 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.GMData.Backups.Menu.Label",
     hint: "STAGECRAFT.GMData.Backups.Menu.Hint",
     icon: "fa-solid fa-clock-rotate-left",
-    type: GMDataBackups,
+    type: gmMenu("GMDataBackups"),
     restricted: true
   });
   game.settings.registerMenu(MODULE_ID, "sessionLogs", {
@@ -186,7 +264,7 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.SessionLog.Menu.Label",
     hint: "STAGECRAFT.SessionLog.Menu.Hint",
     icon: "fa-solid fa-list",
-    type: SessionLogList,
+    type: gmMenu("SessionLogList"),
     restricted: true
   });
   game.settings.registerMenu(MODULE_ID, "nameTagConfig", {
@@ -194,7 +272,15 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.NameTags.Menu.Label",
     hint: "STAGECRAFT.NameTags.Menu.Hint",
     icon: "fa-solid fa-mask",
-    type: NameTagConfig,
+    type: gmMenu("NameTagConfig"),
+    restricted: true
+  });
+  game.settings.registerMenu(MODULE_ID, "handoutFrameConfig", {
+    name: "STAGECRAFT.HandoutFrame.Menu.Name",
+    label: "STAGECRAFT.HandoutFrame.Menu.Label",
+    hint: "STAGECRAFT.HandoutFrame.Menu.Hint",
+    icon: "fa-solid fa-border-all",
+    type: gmMenu("HandoutFrameConfig"),
     restricted: true
   });
   game.settings.registerMenu(MODULE_ID, "tagReview", {
@@ -202,7 +288,7 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.TagReview.Menu.Label",
     hint: "STAGECRAFT.TagReview.Menu.Hint",
     icon: "fa-solid fa-list-check",
-    type: TagReview,
+    type: gmMenu("TagReview"),
     restricted: true
   });
   game.settings.registerMenu(MODULE_ID, "tagTransfer", {
@@ -210,7 +296,7 @@ Hooks.once("init", () => {
     label: "STAGECRAFT.TagTransfer.Menu.Label",
     hint: "STAGECRAFT.TagTransfer.Menu.Hint",
     icon: "fa-solid fa-file-export",
-    type: TagTransferConfig,
+    type: gmMenu("TagTransferConfig"),
     restricted: true
   });
 
@@ -218,22 +304,37 @@ Hooks.once("init", () => {
   game.modules.get(MODULE_ID).api = Object.freeze({
     rescanStages,
     getStageIndex,
-    openStageBrowser: () => StageBrowser.open(),
-    openCardBrowser: () => CardBrowser.open(),
-    openSessionStrip: () => SessionStrip.open(),
-    openQuickSearch: () => QuickSearch.open(),
+    // The GM's windows load on first use: these return a promise, and null for players.
+    openStageBrowser: () => withGMApps(apps => apps.StageBrowser.open()),
+    openCardBrowser: () => withGMApps(apps => apps.CardBrowser.open()),
+    openHandoutBrowser: () => withGMApps(apps => apps.HandoutBrowser.open()),
+    openSessionStrip: () => withGMApps(apps => apps.SessionStrip.open()),
+    openQuickSearch: () => withGMApps(apps => apps.QuickSearch.open()),
     // The session log of this browser: start, stop (without the download offer), the record button's toggle (with
     // it), the state, a recording's data by its name, the list window.
     sessionLog: Object.freeze({
       start: startRecording,
       stop: stopRecording,
-      toggle: toggleRecording,
+      toggle: () => withGMApps(apps => apps.toggleRecording()),
       state: getRecording,
-      read: readLog,
-      openList: () => new SessionLogList().render({force: true})
+      read: name => withGMApps(apps => apps.readLog(name)),
+      openList: () => withGMApps(apps => new apps.SessionLogList().render({force: true}))
     }),
     rescanCards,
     getCardIndex,
+    rescanHandouts,
+    getHandoutIndex,
+    // The handout shown to everyone: `handout` is {key, path} (a tile of the handout browser and the image on show).
+    // Names for the players by location key; setName(keys, "") removes one.
+    handouts: Object.freeze({
+      shown: getShownHandout,
+      show: showHandout,
+      toggle: toggleShownHandout,
+      close: closeHandout,
+      names: getHandoutNames,
+      setName: setHandoutName,
+      openFrameConfig: () => withGMApps(apps => new apps.HandoutFrameConfig().render({force: true}))
+    }),
     stageScene: getStageScene,
     switchStage,
     // The cast: cards shown or hidden; the players see the shown ones in the order of the cast.
@@ -253,7 +354,7 @@ Hooks.once("init", () => {
       unknown: isNameUnknown,
       show: keys => setNamesKnown([keys].flat(), true),
       hide: keys => setNamesKnown([keys].flat(), false),
-      openConfig: () => new NameTagConfig().render({force: true})
+      openConfig: () => withGMApps(apps => new apps.NameTagConfig().render({force: true}))
     }),
     // Planning mode: a draft only the GM sees, shown in one step as a dialog switch.
     draft: Object.freeze({
@@ -295,9 +396,9 @@ Hooks.once("init", () => {
       set: (path, tags) => updateTags({[path]: tags}),
       update: updateTags
     }),
-    // GM data files (tags, recently shown, light presets, dialogs, stage names, unknown names): the data of a kind
-    // ("tags", "recent", "lights", "dialogs", "stage-names", "unknown-names"), replacing it whole, save state, save
-    // now, try again.
+    // GM data files (tags, recently shown, light presets, dialogs, stage and handout names, unknown names): the data
+    // of a kind ("tags", "recent", "lights", "dialogs", "stage-names", "unknown-names", "handout-names"), replacing
+    // it whole, save state, save now, try again.
     gmData: Object.freeze({
       get: getGMData,
       replace: (kind, data) => changeGMData(kind, [{op: "replace", data}]),
@@ -314,7 +415,7 @@ Hooks.once("init", () => {
 });
 
 // Keep thumbnails in step with the index: re-match after every change, create missing ones after a scan.
-for ( const hook of [stageIndex.hook, cardIndex.hook] ) Hooks.on(hook, index => {
+for ( const hook of MEDIA_INDEXES.map(index => index.hook) ) Hooks.on(hook, index => {
   refreshThumbnailPlan();
   if ( index?.origin === "scan" ) requestThumbnails();
 });
@@ -331,18 +432,24 @@ const NO_TOOL = `${MODULE_ID}-no-tool`;
  * close button).
  */
 const BROWSER_TOOLS = Object.freeze([
-  {name: `${MODULE_ID}-stages`, cls: StageBrowser, title: "STAGECRAFT.Browser.Control",
-    icon: "fa-solid fa-masks-theater"},
-  {name: `${MODULE_ID}-cards`, cls: CardBrowser, title: "STAGECRAFT.CardBrowser.Control",
-    icon: "fa-solid fa-address-card"},
-  {name: `${MODULE_ID}-session-strip`, cls: SessionStrip, title: "STAGECRAFT.SessionStrip.Control",
-    icon: "fa-solid fa-film"}
+  {name: `${MODULE_ID}-stages`, key: "toggleStageBrowser", app: "StageBrowser", id: `${MODULE_ID}-stage-browser`,
+    title: "STAGECRAFT.Browser.Control", icon: "fa-solid fa-masks-theater"},
+  {name: `${MODULE_ID}-cards`, key: "toggleCardBrowser", app: "CardBrowser", id: `${MODULE_ID}-card-browser`,
+    title: "STAGECRAFT.CardBrowser.Control", icon: "fa-solid fa-address-card"},
+  {name: `${MODULE_ID}-handouts`, key: "toggleHandoutBrowser", app: "HandoutBrowser",
+    id: `${MODULE_ID}-handout-browser`, title: "STAGECRAFT.HandoutBrowser.Control", icon: "fa-solid fa-scroll"},
+  {name: `${MODULE_ID}-session-strip`, key: "toggleSessionStrip", app: "SessionStrip", id: `${MODULE_ID}-session-strip`,
+    title: "STAGECRAFT.SessionStrip.Control", icon: "fa-solid fa-film"}
 ]);
 
-/** @param {typeof StageBrowser|typeof CardBrowser|typeof SessionStrip} cls */
-function openBrowser(cls) {
-  const app = foundry.applications.instances.get(cls.DEFAULT_OPTIONS.id);
-  return app?.state === foundry.applications.api.ApplicationV2.RENDER_STATES.RENDERED ? app : null;
+/**
+ * The open browser or strip with this window id (by id, so the GM's windows need not be loaded to ask).
+ * @param {string} id
+ * @returns {foundry.applications.api.ApplicationV2|null}
+ */
+function openBrowser(id) {
+  const app = foundry.applications.instances.get(id);
+  return isOpen(app) ? app : null;
 }
 
 /**
@@ -357,9 +464,9 @@ function syncBrowserTool(name, open) {
   ui.controls.render();
 }
 
-for ( const {name, cls} of BROWSER_TOOLS ) {
-  Hooks.on(`render${cls.name}`, () => syncBrowserTool(name, true));
-  Hooks.on(`close${cls.name}`, () => syncBrowserTool(name, false));
+for ( const {name, app} of BROWSER_TOOLS ) {
+  Hooks.on(`render${app}`, () => syncBrowserTool(name, true));
+  Hooks.on(`close${app}`, () => syncBrowserTool(name, false));
 }
 
 /** The "End Dialog" button in the Stagecraft controls. */
@@ -375,6 +482,17 @@ function markEndDialog() {
 }
 Hooks.on("renderSceneControls", markEndDialog);
 Hooks.on(CARDS_HOOK, markEndDialog);
+
+/** The "Close handout" button in the Stagecraft controls. */
+const CLOSE_HANDOUT_TOOL = `${MODULE_ID}-close-handout`;
+
+/** Enable "Close handout" only while a handout is shown (like "End Dialog"). */
+function markCloseHandout() {
+  const button = document.querySelector(`#scene-controls button.tool[data-tool="${CLOSE_HANDOUT_TOOL}"]`);
+  if ( button ) button.disabled = !getShownHandout();
+}
+Hooks.on("renderSceneControls", markCloseHandout);
+Hooks.on(HANDOUT_HOOK, markCloseHandout);
 
 // Sections in Foundry's settings window and the stage scene beside its button (scripts/settings-layout.mjs).
 Hooks.on("renderSettingsConfig", (app, element) => {
@@ -392,8 +510,9 @@ Hooks.on("canvasReady", () => {
   controlChosen = false;
 });
 
-// An own group in the scene controls, below Foundry's, for the GM only: the toggles for the stage browser, the card
-// browser and the session strip, the quick search, "End Dialog" and the player view. It has no canvas layer; the layer of the previous group stays active.
+// An own group in the scene controls, below Foundry's, for the GM only: the toggles for the stage, card and handout
+// browsers and the session strip, the quick search, "End Dialog", "Close handout" and the player view. It has no
+// canvas layer; the layer of the previous group stays active.
 Hooks.on("getSceneControlButtons", controls => {
   const tools = {};
   controls[CONTROL] = {
@@ -404,15 +523,15 @@ Hooks.on("getSceneControlButtons", controls => {
     visible: game.user.isGM,
     tools
   };
-  for ( const {name, cls, title, icon} of BROWSER_TOOLS ) {
+  for ( const {name, app, id, title, icon} of BROWSER_TOOLS ) {
     tools[name] = {
       name, title, icon,
       order: Object.keys(tools).length,
       toggle: true,
-      active: Boolean(openBrowser(cls)),
+      active: Boolean(openBrowser(id)),
       onChange: (event, active) => {
-        if ( active ) cls.open();
-        else openBrowser(cls)?.close();
+        if ( active ) withGMApps(apps => apps[app].open()).catch(err => notifyError(err));
+        else openBrowser(id)?.close();
       }
     };
   }
@@ -423,7 +542,7 @@ Hooks.on("getSceneControlButtons", controls => {
     icon: "fa-solid fa-magnifying-glass",
     order: Object.keys(tools).length,
     button: true,
-    onChange: () => QuickSearch.open().catch(err => ui.notifications.error(err.message))
+    onChange: () => withGMApps(apps => apps.QuickSearch.open()).catch(err => notifyError(err))
   };
   // "End Dialog": empty the cast. Disabled while it is empty (see markEndDialog).
   tools[END_DIALOG_TOOL] = {
@@ -433,8 +552,17 @@ Hooks.on("getSceneControlButtons", controls => {
     order: Object.keys(tools).length,
     button: true,
     onChange: () => {
-      if ( getShownCards().cards.length ) removeAllCards().catch(err => ui.notifications.error(err.message));
+      if ( getShownCards().cards.length ) removeAllCards().catch(err => notifyError(err));
     }
+  };
+  // "Close handout": take the shown handout away. Disabled while none is shown (see markCloseHandout).
+  tools[CLOSE_HANDOUT_TOOL] = {
+    name: CLOSE_HANDOUT_TOOL,
+    title: "STAGECRAFT.HandoutLayer.Close",
+    icon: "fa-solid fa-file-circle-xmark",
+    order: Object.keys(tools).length,
+    button: true,
+    onChange: () => closeHandout().catch(err => notifyError(err))
   };
   // The GM sees the stage scene like the players: fitted and locked. Only on the stage scene; off by default.
   tools[`${MODULE_ID}-player-view`] = {
@@ -467,6 +595,7 @@ Hooks.on(GM_DATA_HOOK, kind => {
   else if ( kind === "dialogs" ) onDialogsChanged();
   else if ( kind === "stage-names" ) onStageNamesChanged();
   else if ( kind === "unknown-names" ) onUnknownNamesChanged();
+  else if ( kind === "handout-names" ) Hooks.callAll(HANDOUT_NAMES_HOOK);
 });
 
 Hooks.once("ready", () => {
@@ -476,13 +605,15 @@ Hooks.once("ready", () => {
   registerStageHold();
   registerLightPresets(getStageScene);
   registerCardLayer();
+  registerHandoutLayer();
   registerRecent();
   registerSidebarCollapse();
   registerAnonymousCards();
   registerSessionLog().catch(err => console.error(`${MODULE_ID} | The session log could not be picked up.`, err));
   // The session strip opens again if it was open at the last load in this browser.
   if ( game.user.isGM && getSetting("sessionStripOpen") ) {
-    SessionStrip.open().catch(err => console.error(`${MODULE_ID} | The session strip could not open.`, err));
+    withGMApps(apps => apps.SessionStrip.open())
+      .catch(err => console.error(`${MODULE_ID} | The session strip could not open.`, err));
   }
   console.log(`${MODULE_ID} | Ready`);
 });

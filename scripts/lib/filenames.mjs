@@ -231,13 +231,30 @@ export function groupByLocation(entries, {extensionPreference=DEFAULT_EXTENSION_
 }
 
 /**
+ * One collator each, made once: `localeCompare` with options builds its collator anew on every call, which made
+ * sorting thousands of names about 25 times slower.
+ */
+const NATURAL = new Intl.Collator("en", {numeric: true, sensitivity: "base"});
+const BASE = new Intl.Collator("en", {sensitivity: "base"});
+
+/**
  * Compare strings case-insensitively with numbers in natural order ("Swamp 4" before "Swamp 10").
  * @param {string} a
  * @param {string} b
  * @returns {number}
  */
 export function compareNatural(a, b) {
-  return a.localeCompare(b, "en", {numeric: true, sensitivity: "base"});
+  return NATURAL.compare(a, b);
+}
+
+/**
+ * Compare strings case-insensitively, numbers as text ("Act 10" before "Act 9"), as tag lists sort.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function compareBase(a, b) {
+  return BASE.compare(a, b);
 }
 
 /**

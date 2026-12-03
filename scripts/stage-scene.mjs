@@ -164,7 +164,7 @@ export async function disableTokenVision(scene=getStageScene()) {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
   if ( !hidesStage(scene) ) return;
   await scene.update({tokenVision: false});
-  ui.notifications.info(game.i18n.format("STAGECRAFT.TokenVision.Disabled", {name: scene.name}));
+  ui.notifications.info("STAGECRAFT.TokenVision.Disabled", {format: {name: scene.name}});
 }
 
 /* -------------------------------------------- */

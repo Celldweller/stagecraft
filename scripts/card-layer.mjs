@@ -11,9 +11,9 @@
  *   a slow player sees the card a little later. A new variant replaces the old image only once it is decoded.
  * - Layout: a row (top, bottom, centre) or a column (left, right), per stage location (setting "cardPositions", else
  *   "cardPosition"). Each client finds the location from the stage image with the variant pattern, so players need
- *   no index. Rows and columns keep clear of Foundry's UI, measured here (scene controls, scene navigation, sidebar,
- *   hotbar). The height is a share of the window height (setting "cardSize"), smaller for all cards alike when they
- *   would not fit (styles/stagecraft.css).
+ *   no index. Rows and columns keep clear of Foundry's UI, measured in ui-insets.mjs (scene controls, scene
+ *   navigation, sidebar, hotbar). The height is a share of the window height (setting "cardSize"), smaller for all
+ *   cards alike when they would not fit (styles/stagecraft.css).
  * - Insertion marker (GM, this session only): a new card goes before the marker card, or to the end. The marker
  *   stays, so further cards follow the last one inserted; see lib/cards.mjs `moveMarker`.
  * - Entry and exit follow the setting "cardTransition" (CSS, data-transition on the layer). For "a2b1" the other
@@ -49,8 +49,10 @@ import { STAGE_SCENE_HOOK, getStageSrc, viewsOtherScene } from "./stage-scene.mj
 import { collapseBeforeCards, collapseSidebar } from "./sidebar-collapse.mjs";
 import { recordShownState } from "./card-history.mjs";
 import { keepOnCommonDisplay } from "./common-display.mjs";
+import { watchUiInsets } from "./ui-insets.mjs";
 import { anonymousCardsEnabled, getNameTags, isNameUnknown, nameTagsOfCards } from "./name-tags.mjs";
 import { NAME_TAG_REVEALS } from "./lib/name-tags.mjs";
+import { notifyError } from "./notify.mjs";
 
 /** Hook fired after the shown cards changed: `(state)`. */
 export const CARDS_HOOK = `${MODULE_ID}.shownCardsUpdated`;
@@ -60,13 +62,6 @@ export const CARD_LAYOUT_HOOK = `${MODULE_ID}.cardLayoutUpdated`;
 
 /** Hook fired after the insertion marker moved: `(key|null)`. */
 export const MARKER_HOOK = `${MODULE_ID}.cardMarkerUpdated`;
-
-/**
- * Foundry's UI the cards keep clear of (v14). The scene navigation element spans the whole column, so its visible
- * part is measured from its entries; the chat input stands outside the sidebar while that is collapsed.
- */
-const UI_SELECTORS = Object.freeze(["#scene-controls", "#players", "#players > *", "#sidebar", "#hotbar", "#chat-message",
-  "#scene-navigation-expand", "#scene-navigation .scene-navigation-menu"]);
 
 /** @type {string|null}  The card a new one goes before; null = at the end. GM, this session only. */
 let marker = null;
@@ -115,8 +110,25 @@ async function store(state) {
     dialog: cards.length ? dialog : null}));
 }
 
-/** Refreshes of the name tags, one after the other, so each sees what the last one stored. */
-let refreshing = Promise.resolve();
+/** Changes of the shown cards, one after the other (see `change`). */
+let writing = Promise.resolve();
+
+/**
+ * Change the shown cards: queued behind every earlier change, so each computes its new state from what the last one
+ * stored (Foundry calls the setting's onChange, which clears the cache, before `set` returns). Without the queue two
+ * quick clicks would both start from the same state and the second would undo the first. GM only.
+ * @param {(state: import("./lib/cards.mjs").ShownCards) => (object|null|Promise<object|null>)} compute
+ *   The new state for `store`, or null to store nothing.
+ * @returns {Promise<void>}
+ */
+function change(compute) {
+  const run = writing.then(async () => {
+    const next = await compute(getShownCards());
+    if ( next ) await store(next);
+  });
+  writing = run.catch(() => {});
+  return run;
+}
 
 /**
  * Tell the GM which cards stay hidden because no name tag fits them.
@@ -128,7 +140,7 @@ function warnUnfit(keys, cards) {
     const path = cards.find(c => c.key === key)?.path ?? key;
     return decodeURIComponent(path.split("/").pop() ?? key).replace(/\.[^.]+$/, "");
   });
-  ui.notifications.warn(game.i18n.format("STAGECRAFT.NameTags.Unfit", {names: names.join(", ")}));
+  ui.notifications.warn("STAGECRAFT.NameTags.Unfit", {format: {names: names.join(", ")}});
 }
 
 /**
@@ -137,14 +149,11 @@ function warnUnfit(keys, cards) {
  */
 export function refreshNameTags() {
   if ( !game.user.isGM ) return Promise.resolve();
-  const run = refreshing.then(async () => {
-    const state = getShownCards();
+  return change(async state => {
     const {anonymous, unfit} = await nameTagsOfCards(state.cards);
     const same = !unfit.length && (JSON.stringify(anonymous) === JSON.stringify(state.anonymous ?? {}));
-    if ( !same ) await store({cards: state.cards, speaking: state.speaking});
+    return same ? null : {cards: state.cards, speaking: state.speaking};
   });
-  refreshing = run.catch(() => {});
-  return run;
 }
 
 /**
@@ -153,10 +162,12 @@ export function refreshNameTags() {
  * @returns {Promise<boolean>}  False if the card could not be shown because the cast holds MAX_SHOWN_CARDS.
  */
 export async function toggleShownCard(card) {
-  const state = getShownCards();
-  if ( !state.cards.some(c => c.key === card.key) && (state.cards.length >= MAX_SHOWN_CARDS) ) return false;
-  await store(toggleCard(state, card, {before: marker}));
-  return true;
+  let room = true;
+  await change(state => {
+    room = state.cards.some(c => c.key === card.key) || (state.cards.length < MAX_SHOWN_CARDS);
+    return room ? toggleCard(state, card, {before: marker}) : null;
+  });
+  return room;
 }
 
 /**
@@ -167,8 +178,12 @@ export async function toggleShownCard(card) {
  */
 export async function addHiddenToCast(cards, {before} = {}) {
   const at = (before === undefined) ? marker : (before || null);
-  const {state, left} = addHiddenCards(getShownCards(), cards, {before: at});
-  await store(state);
+  let left = 0;
+  await change(current => {
+    const result = addHiddenCards(current, cards, {before: at});
+    left = result.left;
+    return result.state;
+  });
   return left;
 }
 
@@ -178,7 +193,7 @@ export async function addHiddenToCast(cards, {before} = {}) {
  * @param {boolean} hidden
  */
 export async function setShownCardHidden(key, hidden) {
-  await store(setCardHidden(getShownCards(), key, hidden));
+  await change(state => setCardHidden(state, key, hidden));
 }
 
 /**
@@ -186,7 +201,7 @@ export async function setShownCardHidden(key, hidden) {
  * @param {string|string[]} keys
  */
 export async function removeCastCard(keys) {
-  await store(removeFromCast(getShownCards(), keys));
+  await change(state => removeFromCast(state, keys));
 }
 
 /** @returns {string|null}  The card a new one goes before; null = at the end. */
@@ -239,7 +254,7 @@ export function currentStageLocation() {
  * @param {string|null} key
  */
 export async function toggleSpeakingCard(key) {
-  await store(toggleSpeaking(getShownCards(), key));
+  await change(state => toggleSpeaking(state, key));
 }
 
 /**
@@ -248,10 +263,10 @@ export async function toggleSpeakingCard(key) {
  * @param {string|null} before
  */
 export async function moveShownCard(key, before) {
-  const state = getShownCards();
-  const next = moveCard(state, key, before);
-  if ( next.cards.every((c, i) => c.key === state.cards[i].key) ) return;
-  await store(next);
+  await change(state => {
+    const next = moveCard(state, key, before);
+    return next.cards.every((c, i) => c.key === state.cards[i].key) ? null : next;
+  });
 }
 
 /**
@@ -259,17 +274,17 @@ export async function moveShownCard(key, before) {
  * @param {import("./lib/cards.mjs").ShownCards} state  With `dialog`, the saved dialog they come from.
  */
 export async function replaceShownCards(state) {
-  await store({cards: state.cards, speaking: state.speaking, turn: true, dialog: state.dialog ?? null});
+  await change(() => ({cards: state.cards, speaking: state.speaking, turn: true, dialog: state.dialog ?? null}));
 }
 
 /** Hide all cards; the cast stays. GM only. */
 export async function hideAllCards() {
-  await store(hideAllInCast(getShownCards()));
+  await change(state => hideAllInCast(state));
 }
 
 /** End the dialog: the cast is emptied (it goes into the history "Recently shown"). GM only. */
 export async function removeAllCards() {
-  await store({cards: [], speaking: null});
+  await change(() => ({cards: [], speaking: null}));
 }
 
 /** Setting onChange (all clients): forget the cached state, redraw (after the sidebar, if it collapses), tell the UI. */
@@ -308,7 +323,7 @@ async function onCardClick(event) {
     if ( item ) await runCardMenu(item.dataset.menu, card.dataset.key);
     else await toggleSpeakingCard(card.dataset.key);
   } catch ( err ) {
-    ui.notifications.error(err.message);
+    notifyError(err);
   }
   markCardMenu(card);
 }
@@ -830,78 +845,16 @@ function markScene(root=layer()) {
   root.classList.toggle("off-stage", viewsOtherScene());
 }
 
-/**
- * Measure Foundry's UI into the layer's custom properties (0 where hidden): the right edge of the scene controls,
- * the bottom of the scene navigation's visible entries, the room the sidebar takes on the right, the hotbar at the
- * bottom, the player list at the bottom left where it reaches past the scene controls, and the chat input at the
- * bottom right while it stands outside the collapsed sidebar.
- */
-function measureUi() {
-  const root = layer();
-  const visible = element => {
-    const rect = element?.getBoundingClientRect();
-    return (rect?.width && rect?.height) ? rect : null;
-  };
-  const box = selector => visible(document.querySelector(selector));
-  const controls = box("#scene-controls");
-  const sidebar = box("#sidebar");
-  const hotbar = box("#hotbar");
-  const chat = box("#chat-message");
-  // The player list element is as narrow as the scene controls; its content reaches further.
-  const playerParts = [...document.querySelectorAll("#players > *")].map(visible).filter(Boolean);
-  const players = playerParts.length ? {top: Math.min(...playerParts.map(r => r.top)),
-    right: Math.max(...playerParts.map(r => r.right))} : null;
-  const entries = [...document.querySelectorAll("#scene-navigation-expand, #scene-navigation .scene-navigation-menu > *")]
-    .map(visible).filter(Boolean);
-  const navigationBottom = entries.length ? Math.max(...entries.map(r => r.bottom)) : 0;
-  const sidebarLeft = sidebar?.left ?? window.innerWidth;
-  const chatOutside = chat && (chat.left < sidebarLeft);
-  const playersWider = players && (players.right > (controls?.right ?? 0));
-  root.style.setProperty("--ui-left", `${Math.round(controls?.right ?? 0)}px`);
-  root.style.setProperty("--ui-top-left", `${Math.round(navigationBottom)}px`);
-  root.style.setProperty("--ui-right", `${Math.round(window.innerWidth - sidebarLeft)}px`);
-  root.style.setProperty("--ui-bottom", `${Math.round(hotbar ? window.innerHeight - hotbar.top : 0)}px`);
-  root.style.setProperty("--ui-bottom-left", `${Math.round(playersWider ? window.innerHeight - players.top : 0)}px`);
-  root.style.setProperty("--ui-bottom-right", `${Math.round(chatOutside ? window.innerHeight - chat.top : 0)}px`);
-}
-
-/** Measure once per frame at most. */
-let measuring = false;
-function scheduleMeasure() {
-  if ( measuring ) return;
-  measuring = true;
-  requestAnimationFrame(() => {
-    measuring = false;
-    measureUi();
-  });
-}
-
-/** @type {ResizeObserver|null} */
-let uiObserver = null;
-
-/** (Re-)observe the UI elements; they exist once rendered, and a re-render may replace them. */
-function observeUi() {
-  uiObserver ??= new ResizeObserver(scheduleMeasure);
-  uiObserver.disconnect();
-  for ( const element of document.querySelectorAll(UI_SELECTORS.join(", ")) ) uiObserver.observe(element);
-  scheduleMeasure();
-}
-
 /** Draw the current state and keep clear of the UI. Call once in the `ready` hook. */
 export function registerCardLayer() {
   // The GM's switch with "end dialog": the cast leaves with the old stage.
   Hooks.on(`${MODULE_ID}.stageSelected`, (path, {endDialog}={}) => {
     if ( game.user.isGM && endDialog && getShownCards().cards.length ) removeAllCards().catch(err => {
-      ui.notifications.error(err.message);
+      notifyError(err);
     });
   });
   renderCards();
-  observeUi();
-  window.addEventListener("resize", scheduleMeasure);
-  for ( const hook of ["collapseSidebar", "renderSceneNavigation", "renderSceneControls", "renderHotbar",
-    "renderChatLog", "renderPlayers"] ) {
-    Hooks.on(hook, observeUi);
-  }
+  watchUiInsets(layer());
   // A stage switch may bring another position.
   Hooks.on(STAGE_SCENE_HOOK, renderCards);
   // Another scene viewed: from canvasInit on, the new scene is the viewed one.

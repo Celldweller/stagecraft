@@ -1,5 +1,5 @@
 /**
- * What the quick search finds: stages, cards and saved dialogs for a query, which variant a found stage or card shows,
+ * What the quick search finds: stages, cards, saved dialogs and handouts for a query, which variant a found stage or card shows,
  * and in which order. The search itself is the browsers' (lib/filter.mjs, lib/dialogs.mjs): every word must occur in
  * the name, the variants or the tags of a location, as the search scopes allow; in a dialog's name, tags or the names
  * of its cards. A stage name counts as part of the name.
@@ -16,7 +16,7 @@ import { matchesTerms, normalizeSearchText, queryTerms } from "./search.mjs";
 export const QUICK_SEARCH_LIMIT = 5;
 
 /** The kinds of results, in the order of their groups. */
-export const QUICK_SEARCH_KINDS = Object.freeze(["stages", "cards", "dialogs"]);
+export const QUICK_SEARCH_KINDS = Object.freeze(["stages", "cards", "dialogs", "handouts"]);
 
 /**
  * @typedef {object} QuickEntry  A found stage or card, in the variant it shows.
@@ -84,27 +84,26 @@ function bestOf(found, limit) {
 }
 
 /**
- * The stages or cards a query finds, each once in the variant it shows, best first.
+ * @typedef {object} PreparedLocation  A location with the text the search looks at, built once per index and tags.
+ * @property {import("./filenames.mjs").StageLocation} location
+ * @property {string} name                                         The name text searched (with a stage name, if set).
+ * @property {{key: string, label: string, path: string, tags: string[]}[]} variants
+ * @property {object} record                                       What `matchesFilter` checks.
+ */
+
+/**
+ * Build the search text of every location: its name, its variants and the tags of their files. This is most of the
+ * work of a search, so the quick search keeps the result while index, tags and names stay the same.
  * @param {import("./filenames.mjs").StageLocation[]|null|undefined} locations
- * @param {string} query
  * @param {object} options
- * @param {{name: boolean, variants: boolean, tags: boolean}} options.scopes  The browsers' search scopes.
  * @param {(path: string) => string[]} options.tagsOf    Tags of a file.
  * @param {string} options.baseLabel                     Label of the base variant (it is searched, as in the browser).
  * @param {(location: import("./filenames.mjs").StageLocation) => string} [options.nameOf]  Name text to search; a
  *   stage name goes in here.
- * @param {(location: import("./filenames.mjs").StageLocation, variant: import("./filenames.mjs").StageVariant)
- *   => string} [options.labelOf]  What a result says.
- * @param {number} [options.limit]
- * @returns {{entries: (QuickEntry & {rank: number})[], total: number}}  `total`: all found, before the limit.
+ * @returns {PreparedLocation[]}
  */
-export function findLocations(locations, query, {scopes, tagsOf, baseLabel, nameOf = location => location.name,
-  labelOf = (location, variant) => (variant.variant ? `${location.name} (${variant.variant})` : location.name),
-  limit = QUICK_SEARCH_LIMIT}) {
-  const terms = queryTerms(query);
-  if ( !terms.length ) return {entries: [], total: 0};
-  const found = [];
-  for ( const location of locations ?? [] ) {
+export function prepareLocations(locations, {tagsOf, baseLabel, nameOf = location => location.name}) {
+  return (locations ?? []).map(location => {
     const variants = location.variants.map(v => ({
       key: (v.variant === null) ? "" : v.variant.toLocaleLowerCase("en"),
       label: v.variant ?? baseLabel,
@@ -113,13 +112,49 @@ export function findLocations(locations, query, {scopes, tagsOf, baseLabel, name
     }));
     const name = nameOf(location);
     const record = {key: location.key, name, variants, tags: mergeTagLists(variants.map(v => v.tags)), folders: []};
-    if ( !matchesFilter(record, {terms, scopes: {...scopes, folders: false}}) ) continue;
+    return {location, name, variants, record};
+  });
+}
+
+/**
+ * The prepared locations a query finds, each once in the variant it shows, best first.
+ * @param {PreparedLocation[]} prepared  Result of `prepareLocations`.
+ * @param {string} query
+ * @param {object} options
+ * @param {{name: boolean, variants: boolean, tags: boolean}} options.scopes  The browsers' search scopes.
+ * @param {(location: import("./filenames.mjs").StageLocation, variant: import("./filenames.mjs").StageVariant)
+ *   => string} [options.labelOf]  What a result says.
+ * @param {number} [options.limit]
+ * @returns {{entries: (QuickEntry & {rank: number})[], total: number}}  `total`: all found, before the limit.
+ */
+export function searchLocations(prepared, query, {scopes,
+  labelOf = (location, variant) => (variant.variant ? `${location.name} (${variant.variant})` : location.name),
+  limit = QUICK_SEARCH_LIMIT}) {
+  const terms = queryTerms(query);
+  if ( !terms.length ) return {entries: [], total: 0};
+  const filter = {terms, scopes: {...scopes, folders: false}};
+  const found = [];
+  for ( const {location, name, variants, record} of prepared ) {
+    if ( !matchesFilter(record, filter) ) continue;
     const variant = location.variants[pickVariant(variants, name, terms, scopes)];
     const label = labelOf(location, variant);
     found.push({key: location.key, variant: variant.variant, path: variant.preferred.path, label,
       rank: labelRank(label, terms)});
   }
   return bestOf(found, limit);
+}
+
+/**
+ * The stages or cards a query finds, each once in the variant it shows, best first: `prepareLocations` and
+ * `searchLocations` in one.
+ * @param {import("./filenames.mjs").StageLocation[]|null|undefined} locations
+ * @param {string} query
+ * @param {object} options  The options of both.
+ * @returns {{entries: (QuickEntry & {rank: number})[], total: number}}  `total`: all found, before the limit.
+ */
+export function findLocations(locations, query, options) {
+  if ( !queryTerms(query).length ) return {entries: [], total: 0};
+  return searchLocations(prepareLocations(locations, options), query, options);
 }
 
 /**

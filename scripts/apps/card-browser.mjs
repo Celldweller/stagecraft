@@ -61,6 +61,7 @@ import { HISTORY_HOOK, getHistory, restoreHistory } from "../card-history.mjs";
 import { NAME_TAGS_HOOK, UNKNOWN_NAMES_HOOK, anonymousCardsEnabled, isNameUnknown } from "../name-tags.mjs";
 import { setNamesKnown } from "../anonymous-cards.mjs";
 import { nameActions } from "../lib/name-tags.mjs";
+import { notifyError } from "../notify.mjs";
 
 /** Card images shown on a dialog in the list; more are counted. */
 const DIALOG_THUMBS = 4;
@@ -340,7 +341,7 @@ export class CardBrowser extends MediaBrowser {
     try {
       return await fn();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -352,7 +353,7 @@ export class CardBrowser extends MediaBrowser {
   async #addHidden(cards, options) {
     if ( !cards.length ) return;
     const left = await this.#run(() => isPlanning() ? addHiddenToDraft(cards, options) : addHiddenToCast(cards, options));
-    if ( left ) ui.notifications.warn(game.i18n.format("STAGECRAFT.Cast.Full", {count: left, max: MAX_SHOWN_CARDS}));
+    if ( left ) ui.notifications.warn("STAGECRAFT.Cast.Full", {format: {count: left, max: MAX_SHOWN_CARDS}});
   }
 
   /**
@@ -411,7 +412,7 @@ export class CardBrowser extends MediaBrowser {
       try {
         await fn(id(item));
       } catch ( err ) {
-        ui.notifications.error(err.message);
+        notifyError(err);
       }
     };
     return [
@@ -607,7 +608,7 @@ export class CardBrowser extends MediaBrowser {
         if ( isPlanning() ) await toggleDraftSpeaking(tile.dataset.key);
         else await toggleSpeakingCard(tile.dataset.key);
       } catch ( err ) {
-        ui.notifications.error(err.message);
+        notifyError(err);
       }
     };
     const inCast = tile => state().cards.some(c => c.key === tile.dataset.key);
@@ -751,9 +752,9 @@ export class CardBrowser extends MediaBrowser {
     if ( !key || !path ) return;
     try {
       const done = isPlanning() ? await toggleDraftCard({key, path}) : await toggleShownCard({key, path});
-      if ( !done ) ui.notifications.warn(game.i18n.format("STAGECRAFT.CardBrowser.TooMany", {max: MAX_SHOWN_CARDS}));
+      if ( !done ) ui.notifications.warn("STAGECRAFT.CardBrowser.TooMany", {format: {max: MAX_SHOWN_CARDS}});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -782,7 +783,7 @@ export class CardBrowser extends MediaBrowser {
       if ( isPlanning() ) await toggleDraftSpeaking(key);
       else await toggleSpeakingCard(key);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -813,7 +814,7 @@ export class CardBrowser extends MediaBrowser {
       // The default position removes the stage's own value, so the stage follows the world setting.
       await setCardPosition(key, (position === getSetting("cardPosition")) ? null : position);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -864,7 +865,7 @@ export class CardBrowser extends MediaBrowser {
       if ( isPlanning() ) await discardDraft();
       else await startDraft();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -873,7 +874,7 @@ export class CardBrowser extends MediaBrowser {
     try {
       await showDraft();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -882,7 +883,7 @@ export class CardBrowser extends MediaBrowser {
     try {
       await discardDraft();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -899,7 +900,7 @@ export class CardBrowser extends MediaBrowser {
       if ( isPlanning() ) await editDialog(id);
       else await showDialog(id, {beforeStageSwitch: confirmLights});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -925,9 +926,9 @@ export class CardBrowser extends MediaBrowser {
     if ( !dialog || !draft.cards.length ) return;
     try {
       await saveDialog(dialogCardsFromState(draft), dialog.id);
-      ui.notifications.info(game.i18n.format("STAGECRAFT.Dialogs.Saved", {name: dialog.name}));
+      ui.notifications.info("STAGECRAFT.Dialogs.Saved", {format: {name: dialog.name}});
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -943,7 +944,7 @@ export class CardBrowser extends MediaBrowser {
     try {
       await restoreHistory(Number(target.dataset.index));
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 

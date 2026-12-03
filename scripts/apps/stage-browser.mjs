@@ -27,6 +27,7 @@ import { getCardPositions, setCardPosition } from "../card-layer.mjs";
 import { getSetting, setSetting } from "../settings.mjs";
 import { STAGE_TRANSITIONS, normalizeStageTransition } from "../lib/stage-transitions.mjs";
 import { EAGER_TILES, MediaBrowser, tagLabel, tileVariants } from "./media-browser.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { DialogV2 } = foundry.applications.api;
 
@@ -211,7 +212,7 @@ export class StageBrowser extends MediaBrowser {
     try {
       await setSetting("stageTransition", transition);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -398,7 +399,7 @@ export class StageBrowser extends MediaBrowser {
   }
 
   /**
-   * "Rename" in the selection bar: the stage name of the selected locations.
+   * "Change Name" in the selection bar: the stage name of the selected locations.
    * @this {StageBrowser}
    */
   static async #onRenameSelection() {
@@ -416,7 +417,7 @@ export class StageBrowser extends MediaBrowser {
 
   /** @override */
   _selectionActions() {
-    return [{action: "renameSelection", icon: "fa-solid fa-signature", label: "STAGECRAFT.Stage.Rename"}];
+    return [{action: "renameSelection", icon: "fa-solid fa-signature", label: "STAGECRAFT.Stage.ChangeName"}];
   }
 
   /**
@@ -458,7 +459,7 @@ export class StageBrowser extends MediaBrowser {
     try {
       await setStageName(locations.map(l => l.key), String(result.stageName ?? ""));
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -525,7 +526,7 @@ export class StageBrowser extends MediaBrowser {
       await setStageColors(Object.fromEntries(variants.map(v => [v.key, result[v.field] || null])));
       if ( (result.cardPosition ?? "") !== ownPosition ) await setCardPosition(key, result.cardPosition || null);
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -539,7 +540,7 @@ export class StageBrowser extends MediaBrowser {
     try {
       await disableTokenVision();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -548,7 +549,7 @@ export class StageBrowser extends MediaBrowser {
     try {
       await saveStagePreset();
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 
@@ -577,7 +578,7 @@ export class StageBrowser extends MediaBrowser {
       if ( endDialog === null ) return;
       await switchStage(path, {endDialog}); // Accepts only paths from the index.
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 }

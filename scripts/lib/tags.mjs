@@ -3,7 +3,7 @@
  *
  * No Foundry globals in here, so everything is testable with `node --test`.
  */
-import { normalizeWhitespace, NAME_PART_SEPARATOR } from "./filenames.mjs";
+import { compareBase, compareNatural, normalizeWhitespace, NAME_PART_SEPARATOR } from "./filenames.mjs";
 
 /** Prefixes with a fixed spelling. Matching is case-insensitive; output uses this spelling. */
 export const KNOWN_PREFIXES = Object.freeze(["Location", "Session", "Scene", "NPC", "Plot", "Faction"]);
@@ -148,7 +148,7 @@ export function collectSuggestions(entries, {root="", knownTags=[]} = {}) {
     }
     result.push({tag, count: group.paths.length, paths: group.paths});
   }
-  return result.sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag, "en", {sensitivity: "base"}));
+  return result.sort((a, b) => (b.count - a.count) || compareBase(a.tag, b.tag));
 }
 
 /**
@@ -426,6 +426,6 @@ export function planTagImport(tagMap, matched, mode) {
     changes[path] = after;
     rows.push({path, before, after, added, removed});
   }
-  rows.sort((a, b) => a.path.localeCompare(b.path, "en", {numeric: true, sensitivity: "base"}));
+  rows.sort((a, b) => compareNatural(a.path, b.path));
   return {changes, rows, unchanged};
 }

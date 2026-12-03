@@ -1,0 +1,77 @@
+<div class="stage-browser-body">
+  {{#unless hasRoot}}
+  <p class="stage-browser-empty">{{noRoot}}</p>
+  {{else unless hasIndex}}
+  <p class="stage-browser-empty">{{noIndex}}</p>
+  {{else unless total}}
+  <p class="stage-browser-empty">{{noImages}}</p>
+  {{else}}
+  {{!-- The tile structure of the card browser (shared styles, selection and variants), in the layout of the setting
+        (data-layout on the window, --tile-ratio: the handout's format once known). --}}
+  <ul class="stage-browser-grid">
+    {{#each tiles}}
+    <li class="stage-tile{{#if deferred}} deferred{{/if}}{{#if selected}} selected{{/if}}" data-key="{{key}}"
+        {{#if ratio}}style="--tile-ratio: {{ratio}}"{{/if}}>
+      <button type="button" class="stage-tile-preview" data-action="selectHandout" data-path="{{original}}"
+              aria-label="{{label}}">
+        <span class="stage-tile-media" data-original="{{original}}">
+          <i class="stage-tile-dummy fa-solid fa-scroll" aria-hidden="true"></i>
+          {{#if src}}
+          <img src="{{src}}" alt="" width="400" height="400" loading="lazy" decoding="async">
+          {{/if}}
+          {{#if tags.length}}
+          <span class="stage-tile-footer" aria-hidden="true">
+            <span class="stage-tile-tags">
+              {{#each tags}}
+              <span class="stage-tile-tag" data-kind="{{kind}}" data-tag="{{tag}}" data-tooltip-text="{{tag}}">{{text}}</span>
+              {{/each}}
+              {{!-- Shown with the count once the labels are fitted into one line (scripts/apps/tile-tag-fit.mjs). --}}
+              <span class="stage-tile-chip stage-tile-more-chip" hidden>
+                <i class="fa-solid fa-tags"></i> <span class="stage-tile-more-count"></span>
+              </span>
+            </span>
+          </span>
+          {{/if}}
+        </span>
+      </button>
+      {{!-- As on a card tile: at rest a pill at the top end with the marks (variants), on hover or focus a toolbar
+            over the whole width with the checkbox at the start and the magnifier at the end; the name below it, then
+            the variant buttons. The name is a button like on a stage tile: a click changes the name players see above
+            the handout; its text, tooltip and label are filled in from the names (HandoutBrowser#applyNames). --}}
+      <div class="stage-tile-top card-tile-top">
+        <span class="card-tile-selected" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+        <div class="card-tile-pill">
+          <input type="checkbox" class="stage-tile-check" data-action="toggleTile" aria-label="{{selectLabel}}"
+                 {{#if selected}}checked{{/if}}>
+          <span class="card-tile-pill-gap"></span>
+          {{#if hasVariants}}
+          <span class="card-tile-mark stage-tile-badge" data-tooltip-text="{{variantCount}}">
+            <i class="fa-solid fa-layer-group" aria-hidden="true"></i> {{variants.length}}
+          </span>
+          {{/if}}
+          {{!-- Large preview while held (pointer or Space; MediaBrowser#bindTilePeek). --}}
+          <button type="button" class="stage-tile-peek" aria-label="{{@root.peekLabel}}"
+                  data-tooltip-text="{{@root.peekLabel}}">
+            <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
+          </button>
+        </div>
+        <button type="button" class="stage-tile-name" data-action="renameHandout" data-file-name="{{name}}">
+          <i class="fa-solid fa-users stage-tile-name-icon" aria-hidden="true"></i>
+          <span class="stage-tile-name-text">{{name}}</span>
+        </button>
+        {{#if hasVariants}}
+        <ul class="stage-tile-variants" aria-label="{{localize "STAGECRAFT.Browser.Variants"}}">
+          {{#each variants}}
+          <li>
+            <button type="button" data-action="selectHandout" data-path="{{path}}"
+                    {{#if isBase}}class="base"{{/if}}>{{label}}</button>
+          </li>
+          {{/each}}
+        </ul>
+        {{/if}}
+      </div>
+    </li>
+    {{/each}}
+  </ul>
+  {{/unless}}
+</div>

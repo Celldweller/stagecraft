@@ -1,6 +1,7 @@
 /**
- * The image indexes: all images below the configured stage folder and below the card folder, each grouped into
- * locations (for cards: persons) and variants with the same variant pattern.
+ * The image indexes: all images below the configured stage folder, the card folder and the handout folder, each
+ * grouped into locations (for cards: persons, for handouts: one per handout) and variants with the same variant
+ * pattern.
  *
  * Foundry-specific glue only; the logic lives in scripts/lib/ and is unit-tested there.
  * Each list of paths is cached in the GM's browser (client setting). Players never scan or load it.
@@ -15,11 +16,12 @@ import { buildIndexCache, validateIndexCache } from "./lib/index-cache.mjs";
 
 /**
  * @typedef {object} MediaIndexData
- * @property {"stages"|"cards"} kind
+ * @property {"stages"|"cards"|"handouts"} kind
  * @property {string} source
  * @property {string} root
  * @property {import("./lib/filenames.mjs").StageEntry[]} entries
- * @property {import("./lib/filenames.mjs").StageLocation[]} locations  Stages: locations; cards: one per person.
+ * @property {import("./lib/filenames.mjs").StageLocation[]} locations  Stages: locations; cards: one per person;
+ *   handouts: one per handout.
  * @property {number} scannedAt          Timestamp of the scan the paths come from (ms since epoch).
  * @property {"scan"|"cache"} origin     Whether this index was just scanned or restored from the cache.
  * @property {{dir: string, message: string}[]} errors   Scan errors (empty for a restored index).
@@ -32,7 +34,7 @@ import { buildIndexCache, validateIndexCache } from "./lib/index-cache.mjs";
 class MediaIndex {
   /**
    * @param {object} config
-   * @param {"stages"|"cards"} config.kind
+   * @param {"stages"|"cards"|"handouts"} config.kind
    * @param {string} config.sourceKey      Setting key of the file source.
    * @param {string} config.rootKey        Setting key of the folder.
    * @param {string} config.cacheKey       Setting key of the browser cache.
@@ -153,7 +155,7 @@ function variantPattern() {
   return compiled.ok ? compiled.regex : undefined;
 }
 
-/** Parser with the configured variant pattern, for stages and cards alike. */
+/** Parser with the configured variant pattern, for stages, cards and handouts alike. */
 function variantParser() {
   const pattern = variantPattern();
   return path => parseStagePath(path, {pattern});
@@ -198,9 +200,23 @@ export const cardIndex = new MediaIndex({
   parser: variantParser
 });
 
-/** @param {"stages"|"cards"} kind */
+export const handoutIndex = new MediaIndex({
+  kind: "handouts",
+  sourceKey: "handoutSource",
+  rootKey: "handoutRoot",
+  cacheKey: "handoutIndexCache",
+  hook: `${MODULE_ID}.handoutIndexUpdated`,
+  noRootError: "STAGECRAFT.Errors.NoHandoutRoot",
+  parser: variantParser
+});
+
+/** The indexes in their usual order. */
+export const MEDIA_INDEXES = Object.freeze([stageIndex, cardIndex, handoutIndex]);
+
+/** @param {"stages"|"cards"|"handouts"} kind */
 export function indexOf(kind) {
-  return (kind === "cards") ? cardIndex : stageIndex;
+  if ( kind === "cards" ) return cardIndex;
+  return (kind === "handouts") ? handoutIndex : stageIndex;
 }
 
 /** @returns {MediaIndexData|null} */
@@ -227,10 +243,20 @@ export function rescanCards() {
   return cardIndex.rescan();
 }
 
+/** @returns {MediaIndexData|null} */
+export function getHandoutIndex() {
+  return handoutIndex.get();
+}
+
+/** @returns {Promise<MediaIndexData>} */
+export function rescanHandouts() {
+  return handoutIndex.rescan();
+}
+
 /**
- * Entries of both indexes that are loaded, e.g. to match tags or thumbnails against all known files.
+ * Entries of all indexes that are loaded, e.g. to match tags or thumbnails against all known files.
  * @returns {import("./lib/filenames.mjs").StageEntry[]}
  */
 export function allIndexedEntries() {
-  return [...(stageIndex.get()?.entries ?? []), ...(cardIndex.get()?.entries ?? [])];
+  return MEDIA_INDEXES.flatMap(index => index.get()?.entries ?? []);
 }

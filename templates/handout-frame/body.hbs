@@ -1,0 +1,72 @@
+{{!-- The frame for all handouts: image (measured when chosen), corners and inner edge, a preview over a sample
+      handout in three formats. --}}
+<div class="handout-frame-body">
+  <p class="handout-frame-note">{{localize "STAGECRAFT.HandoutFrame.Hint"}}</p>
+  <div class="form-group">
+    <label for="stagecraft-handout-frame-image">{{localize "STAGECRAFT.HandoutFrame.Image"}}</label>
+    <div class="form-fields">
+      <file-picker id="stagecraft-handout-frame-image" type="image" data-field="image" value="{{frame.image}}"></file-picker>
+    </div>
+    <p class="hint">{{localize "STAGECRAFT.HandoutFrame.ImageHint"}}</p>
+  </div>
+  <div class="handout-frame-actions">
+    <button type="button" data-action="measure" {{#unless hasImage}}disabled{{/unless}}>
+      <i class="fa-solid fa-ruler-combined" aria-hidden="true"></i> {{localize "STAGECRAFT.HandoutFrame.Measure"}}
+    </button>
+    <button type="button" data-action="clear" {{#unless hasImage}}disabled{{/unless}}>
+      <i class="fa-solid fa-ban" aria-hidden="true"></i> {{localize "STAGECRAFT.HandoutFrame.Clear"}}
+    </button>
+    <span class="handout-frame-status" data-role="status" role="status">{{status}}</span>
+  </div>
+  {{#if hasImage}}
+  <fieldset class="handout-frame-numbers">
+    <legend>{{localize "STAGECRAFT.HandoutFrame.Numbers"}}{{#if size}} <span class="handout-frame-size">({{size}})</span>{{/if}}</legend>
+    <label>
+      <span>{{localize "STAGECRAFT.HandoutFrame.Slice"}}</span>
+      <input type="number" data-field="slice" value="{{frame.slice}}" min="1" step="1">
+      <span aria-hidden="true">px</span>
+    </label>
+    {{#each sides}}
+    <label>
+      <span>{{label}}</span>
+      <input type="number" data-field="inset.{{side}}" value="{{value}}" min="0" step="1">
+      <span aria-hidden="true">px</span>
+    </label>
+    {{/each}}
+    <label>
+      <span>{{localize "STAGECRAFT.HandoutFrame.Strength"}}</span>
+      <input type="number" data-field="strength" value="{{frame.strength}}" min="{{strength.min}}"
+             max="{{strength.max}}" step="5">
+      <span aria-hidden="true">%</span>
+    </label>
+    <p class="hint">{{localize "STAGECRAFT.HandoutFrame.NumbersHint"}}</p>
+  </fieldset>
+  <p class="handout-frame-warning" data-role="invalid" hidden>{{localize "STAGECRAFT.HandoutFrame.Invalid"}}</p>
+  {{/if}}
+  <div class="form-group">
+    <label for="stagecraft-handout-frame-sample">{{localize "STAGECRAFT.HandoutFrame.Sample"}}</label>
+    <div class="form-fields">
+      <select name="sample" id="stagecraft-handout-frame-sample" {{#unless samples.length}}disabled{{/unless}}>
+        {{#each samples}}
+        <option value="{{key}}" {{#if selected}}selected{{/if}}>{{name}}</option>
+        {{/each}}
+      </select>
+    </div>
+    {{#unless samples.length}}<p class="hint">{{localize "STAGECRAFT.HandoutFrame.SampleNone"}}</p>{{/unless}}
+  </div>
+  {{!-- Each format in a box of the same size, as the players' free area would be, shrunk in proportion. --}}
+  <div class="handout-frame-preview">
+    {{#each formats}}
+    <div class="handout-frame-box">
+      <div class="handout-frame-area">
+        <figure class="handout-frame framed" style="--stagecraft-handout-ratio: {{ratio}}">
+          <div class="handout-view">
+            {{#if ../sampleSrc}}<img class="handout-image" src="{{../sampleSrc}}" alt="">{{/if}}
+          </div>
+        </figure>
+      </div>
+      <span class="handout-frame-format">{{label}}</span>
+    </div>
+    {{/each}}
+  </div>
+</div>

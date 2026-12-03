@@ -8,6 +8,7 @@ import { MODULE_ID } from "../constants.mjs";
 import { listGMDataFiles, readGMDataFile } from "../gm-data.mjs";
 import { RECORDING_HOOK, getRecording, startRecording, stopRecording } from "../session-log.mjs";
 import { SESSION_LOG_KIND, logJSON, logMarkdown, logSummary } from "../lib/session-log.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -110,7 +111,7 @@ export async function toggleRecording() {
     }
     else await startRecording();
   } catch ( err ) {
-    ui.notifications.error(err.message);
+    notifyError(err);
   }
 }
 

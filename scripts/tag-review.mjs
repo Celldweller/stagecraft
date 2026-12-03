@@ -6,14 +6,17 @@
  */
 import { MODULE_ID } from "./constants.mjs";
 import { changeGMData, getGMData } from "./gm-data.mjs";
-import { cardIndex, stageIndex } from "./media-index.mjs";
+import { cardIndex, handoutIndex, stageIndex } from "./media-index.mjs";
 import { getTagMap } from "./tag-store.mjs";
 import { findOrphans, pendingSuggestions } from "./lib/tag-review.mjs";
 
 /** Hook fired after the dismissed list changed (any GM). */
 export const DISMISSED_HOOK = `${MODULE_ID}.dismissedSuggestionsUpdated`;
 
-/** @type {{stages: object, cards: object|null, tagMap: object, dismissed: string[], review: TagReview}|null} */
+/**
+ * @type {{stages: object, cards: object|null, handouts: object|null, tagMap: object, dismissed: string[],
+ *   review: TagReview}|null}
+ */
 let memo = null;
 
 /**
@@ -21,9 +24,9 @@ let memo = null;
  * @property {import("./lib/tag-review.mjs").PendingSuggestion[]} suggestions
  * @property {import("./lib/tag-review.mjs").OrphanMove[]} moves
  * @property {import("./lib/tag-review.mjs").LostOrphan[]} lost
- * @property {"scan"|"cards"|null} incomplete  Why orphans are not offered: a scan missed folders or stopped at
- *   a limit ("scan"), or a card folder is set but its index is not loaded yet ("cards"). Files in an unread folder
- *   would otherwise look orphaned.
+ * @property {"scan"|"cards"|"handouts"|null} incomplete  Why orphans are not offered: a scan missed folders or
+ *   stopped at a limit ("scan"), or a card or handout folder is set but its index is not loaded yet ("cards",
+ *   "handouts"). Files in an unread folder would otherwise look orphaned.
  */
 
 /** @returns {string[]}  Dismissed tags, cleaned (part of the GM data file "tags"). */
@@ -52,25 +55,27 @@ export function onDismissedChanged() {
 }
 
 /**
- * Open suggestions (stages only: name parts and folders suit locations, not NPCs) and orphans (tagged paths
- * neither index contains); null without a stage index.
+ * Open suggestions (stages only: name parts and folders suit locations, not NPCs or handouts) and orphans (tagged
+ * paths no index contains); null without a stage index.
  * @returns {TagReview|null}
  */
 export function getTagReview() {
   const stages = stageIndex.get();
   if ( !stages ) return null;
   const cards = cardIndex.get();
+  const handouts = handoutIndex.get();
   const tagMap = getTagMap();
   const dismissed = getDismissed();
-  if ( memo && (memo.stages === stages) && (memo.cards === cards) && (memo.tagMap === tagMap)
-    && (memo.dismissed === dismissed) ) return memo.review;
+  if ( memo && (memo.stages === stages) && (memo.cards === cards) && (memo.handouts === handouts)
+    && (memo.tagMap === tagMap) && (memo.dismissed === dismissed) ) return memo.review;
   const suggestions = pendingSuggestions(stages.entries, tagMap, {root: stages.root, dismissed});
   const scanGap = index => index.truncated || (index.errors.length > 0);
   let incomplete = null;
-  if ( scanGap(stages) || (cards && scanGap(cards)) ) incomplete = "scan";
+  if ( [stages, cards, handouts].some(index => index && scanGap(index)) ) incomplete = "scan";
   else if ( cardIndex.location().root && !cards ) incomplete = "cards";
-  const entries = [...stages.entries, ...(cards?.entries ?? [])];
+  else if ( handoutIndex.location().root && !handouts ) incomplete = "handouts";
+  const entries = [...stages.entries, ...(cards?.entries ?? []), ...(handouts?.entries ?? [])];
   const {moves, lost} = incomplete ? {moves: [], lost: []} : findOrphans(tagMap, entries);
-  memo = {stages, cards, tagMap, dismissed, review: {suggestions, moves, lost, incomplete}};
+  memo = {stages, cards, handouts, tagMap, dismissed, review: {suggestions, moves, lost, incomplete}};
   return memo.review;
 }

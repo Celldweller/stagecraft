@@ -5,6 +5,8 @@
  * - "collapseSidebarOnCards": before the first card appears (no card shown before), and before a draft is shown
  *   (planning mode). The card layer waits for the sidebar, so the cards take their place only once; see
  *   card-layer.mjs.
+ * - "collapseSidebarOnHandouts": before a handout is shown (none shown before), on any scene. The handout layer waits
+ *   for the sidebar, so the handout takes its place in the free area only once; see handout-layer.mjs.
  * Players always; the GM only in the player view, otherwise the GM's sidebar stays as it is. Each client collapses
  * its own sidebar; a player may open it again.
  */
@@ -58,6 +60,17 @@ export function collapseBeforeCards(previous, next) {
   if ( viewsOtherScene() ) return false;
   if ( shown(previous) && !next.turn ) return false;
   return isSidebarExpanded();
+}
+
+/**
+ * Whether a handout should wait for the sidebar to collapse before it appears: only when one opens, not on a switch
+ * or a variant.
+ * @param {string} change  The change of the shown handout (lib/handouts.mjs, handoutChange).
+ * @returns {boolean}
+ */
+export function collapseBeforeHandout(change) {
+  return (change === "open") && Boolean(getSetting("collapseSidebarOnHandouts")) && collapsesHere()
+    && isSidebarExpanded();
 }
 
 /** The image last seen on the stage scene; a different one is a stage switch. */

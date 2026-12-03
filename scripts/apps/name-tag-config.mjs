@@ -9,6 +9,8 @@ import { getSetting, setSetting } from "../settings.mjs";
 import { getCardIndex } from "../media-index.mjs";
 import { DEFAULT_NAME_TAG, findNameTag, fitsAspect, sanitizeNameTag, sanitizeNameTags } from "../lib/name-tags.mjs";
 import { isCrossOrigin } from "../lib/origin.mjs";
+import { SingleWindowMixin } from "./app-state.mjs";
+import { notifyError } from "../notify.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -42,7 +44,7 @@ function pixels(img, width, height) {
   return {width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data};
 }
 
-export class NameTagConfig extends HandlebarsApplicationMixin(ApplicationV2) {
+export class NameTagConfig extends SingleWindowMixin(HandlebarsApplicationMixin(ApplicationV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -79,16 +81,6 @@ export class NameTagConfig extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Location key of the sample card. */
   #sample = null;
-
-  /**
-   * Settings menus create a new instance on every click; reuse an open window instead of opening a second one.
-   * @inheritDoc
-   */
-  async render(options, _options) {
-    const existing = foundry.applications.instances.get(this.id);
-    if ( existing && (existing !== this) && existing.rendered ) return existing.render(options, _options);
-    return super.render(options, _options);
-  }
 
   /** @returns {import("../lib/name-tags.mjs").NameTag|null} */
   get #current() {
@@ -322,7 +314,7 @@ export class NameTagConfig extends HandlebarsApplicationMixin(ApplicationV2) {
       await setSetting("nameTags", sanitizeNameTags(this.#tags));
       ui.notifications.info(game.i18n.localize("STAGECRAFT.NameTags.Saved"));
     } catch ( err ) {
-      ui.notifications.error(err.message);
+      notifyError(err);
     }
   }
 }

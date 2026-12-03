@@ -10,6 +10,7 @@ import { MODULE_ID } from "./constants.mjs";
 import { getSetting } from "./settings.mjs";
 import { changeGMData, getGMData } from "./gm-data.mjs";
 import { parseTagOrder } from "./lib/tags.mjs";
+import { compareBase } from "./lib/filenames.mjs";
 
 /** Hook fired after the stored tags changed: `(tagMap)`. */
 export const TAGS_HOOK = `${MODULE_ID}.tagsUpdated`;
@@ -46,7 +47,7 @@ export function getKnownTags() {
     for ( const tag of tags ) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }
   return [...counts].map(([tag, count]) => ({tag, count}))
-    .sort((a, b) => (b.count - a.count) || a.tag.localeCompare(b.tag, "en", {sensitivity: "base"}));
+    .sort((a, b) => (b.count - a.count) || compareBase(a.tag, b.tag));
 }
 
 /**
