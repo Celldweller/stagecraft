@@ -24,6 +24,7 @@
  *   it is stored in "shownHandout" (`view`) only after a pause of SAVE_VIEW_MS without movement, so not every
  *   movement writes a world setting. The players glide there (styles/stagecraft.css), with reduced motion they jump;
  *   a player who connects later sees the section at once. A new handout and a variant start with the whole image.
+ *   While the section moves, Foundry's canvas behind the dim does not draw (holdCanvas).
  * - Label: the name for the players stands above the handout as a title, for everyone; the area keeps room for it
  *   while there is one. It changes with the handout (a new label fades over the old one), and a renamed handout takes
  *   the new label at once. The title is hidden from assistive technology, because the image is labelled with the same
@@ -67,6 +68,9 @@ const SAVE_VIEW_MS = 300;
 
 /** Zoom per pixel of wheel movement (exponential, so in and out feel the same). */
 const WHEEL_ZOOM = 0.0025;
+
+/** After the section stopped moving, the canvas waits this long before it draws again (bridges short pauses). */
+const CANVAS_REST_MS = 250;
 
 /** Failsafe for a leaving frame, in case its transition never ends. */
 const REMOVE_AFTER_MS = 1500;
@@ -184,9 +188,43 @@ function dropLocalView() {
 function applyView(frame, view) {
   const zoom = frame?.querySelector(".handout-zoom");
   if ( !zoom ) return;
-  zoom.style.transform = view
+  const transform = view
     ? `scale(${view.scale}) translate(${(0.5 - view.x) * 100}%, ${(0.5 - view.y) * 100}%)` : "";
+  const changed = zoom.style.transform !== transform;
+  zoom.style.transform = transform;
   frame.classList.toggle("zoomed", Boolean(view));
+  if ( changed && zoom.isConnected ) holdCanvas(zoom);
+}
+
+/** Whether this module stopped the canvas's ticker; the number of the latest movement that holds it. */
+let canvasHeld = false;
+let holds = 0;
+
+/**
+ * While the section moves, Foundry's canvas behind the dim does not draw. Drawing it every frame held a large window
+ * at about 30 frames per second, and the moving handout stuttered; without it the section moves at the screen's full
+ * rate. The canvas draws again CANVAS_REST_MS after the section's last transition has ended (a newer movement takes
+ * over). Only a running ticker is stopped, and only one stopped here is started again. Without a transition (reduced
+ * motion) the section jumps and the canvas keeps drawing.
+ * @param {HTMLElement} zoom  The section's element, its transform just set.
+ */
+function holdCanvas(zoom) {
+  const ticker = canvas?.app?.ticker;
+  const moving = zoom.getAnimations().filter(a => a.transitionProperty === "transform");
+  if ( !ticker || !moving.length ) return;
+  if ( !canvasHeld ) {
+    if ( !ticker.started ) return;
+    ticker.stop();
+    canvasHeld = true;
+  }
+  const mine = ++holds;
+  Promise.allSettled(moving.map(a => a.finished))
+    .then(() => new Promise(resolve => setTimeout(resolve, CANVAS_REST_MS)))
+    .then(() => {
+      if ( (mine !== holds) || !canvasHeld ) return;
+      canvasHeld = false;
+      ticker.start();
+    });
 }
 
 /**

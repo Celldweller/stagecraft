@@ -3,6 +3,14 @@
    module stylesheets); the tokens and the rules shared with the players are in stagecraft.css.
    Spacing, type and colours come from Foundry's own tokens, as in stagecraft.css. */
 
+/* ---------- The GM's page ---------- */
+
+/* No history swipe (Chrome on macOS: two fingers sideways on a trackpad or a Magic Mouse go back a page, and Foundry
+   asks whether to leave the game). Zooming a handout or scrolling a browser sideways triggered it easily. */
+:root {
+  overscroll-behavior-x: none;
+}
+
 /* ---------- Stage browser ---------- */
 
 /* Shared by the stage and the card browser (class "media-browser"); class names keep the "stage-" prefix. */
