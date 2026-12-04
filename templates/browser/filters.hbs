@@ -1,10 +1,16 @@
 <div class="stage-filter-chips" {{#unless chips.length}}hidden{{/unless}}>
   <ul aria-label="{{localize "STAGECRAFT.Filter.Active"}}">
     {{#each chips}}
-    <li class="stage-filter-chip{{#if pinned}} pinned{{/if}}" data-type="{{type}}" data-kind="{{kind}}">
-      <i class="fa-solid {{icon}}" aria-hidden="true"></i>
+    <li class="stage-filter-chip{{#if pinned}} pinned{{/if}}{{#if exclude}} exclude{{/if}}"
+        data-type="{{type}}" data-kind="{{kind}}">
       <span class="stagecraft-visually-hidden">{{typeLabel}}:</span>
-      <span class="stage-filter-chip-text">{{value}}</span>
+      {{!-- A click turns the chip round: "only these" or "without these". --}}
+      <button type="button" class="stage-filter-chip-toggle" data-action="toggleChip" data-index="{{@index}}"
+              aria-label="{{toggleLabel}}" data-tooltip-text="{{toggleLabel}}">
+        {{#if exclude}}<i class="fa-solid fa-minus" aria-hidden="true"></i>{{/if}}
+        <i class="fa-solid {{icon}}" aria-hidden="true"></i>
+        <span class="stage-filter-chip-text">{{value}}</span>
+      </button>
       {{!-- Icons as <i> inside the button: Foundry loads Font Awesome in a lower CSS layer than its button
             font, so an fa-class on the <button> itself would render no glyph. --}}
       <button type="button" class="stage-filter-chip-button" data-action="pinChip" data-index="{{@index}}"

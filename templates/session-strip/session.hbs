@@ -3,6 +3,10 @@
       while recording. Below the choice the stage and the card browser (pressed while open) and "End Dialog"
       (SessionStrip#mark). --}}
 <div class="session-strip-session">
+  {{!-- Described by every item of the rows: how to move it (SessionStrip#bindOrder). --}}
+  <p class="stagecraft-visually-hidden" id="{{idPrefix}}-move-hint">{{moveHint}}</p>
+  {{!-- Says where an item moved with the keyboard now stands. --}}
+  <p class="stagecraft-visually-hidden" data-role="order-status" role="status"></p>
   <div class="session-strip-session-head">
     {{#if sessions.length}}
     <label class="session-strip-heading" for="{{idPrefix}}-session">{{localize "STAGECRAFT.SessionStrip.Session"}}</label>

@@ -10,11 +10,12 @@
             data-direction="-1" aria-label="{{@root.prevLabel}}" data-tooltip-text="{{@root.prevLabel}}" hidden></button>
     <button type="button" class="session-strip-page icon fa-solid fa-chevron-right" data-action="pageRow"
             data-direction="1" aria-label="{{@root.nextLabel}}" data-tooltip-text="{{@root.nextLabel}}" hidden></button>
-    <ul class="session-strip-row">
+    <ul class="session-strip-row" data-order-row="dialogs">
       {{#each dialogs}}
-      <li class="session-strip-item dialog">
+      <li class="session-strip-item dialog" data-order-key="{{orderKey}}" draggable="true">
         <button type="button" id="{{../idPrefix}}-dialog-{{@index}}" data-action="showDialog" data-id="{{id}}"
-                aria-label="{{name}}" data-tooltip-text="{{hint}}">
+                aria-label="{{name}}" aria-describedby="{{@root.idPrefix}}-move-hint"
+                data-tooltip-text="{{hint}}">
           <span class="session-strip-thumbs" aria-hidden="true">
             {{#each thumbs}}
             <span class="session-strip-media{{#if hidden}} covered{{/if}}" data-original="{{path}}">
@@ -38,11 +39,12 @@
             data-direction="-1" aria-label="{{@root.prevLabel}}" data-tooltip-text="{{@root.prevLabel}}" hidden></button>
     <button type="button" class="session-strip-page icon fa-solid fa-chevron-right" data-action="pageRow"
             data-direction="1" aria-label="{{@root.nextLabel}}" data-tooltip-text="{{@root.nextLabel}}" hidden></button>
-    <ul class="session-strip-row cards">
+    <ul class="session-strip-row cards" data-order-row="handouts">
       {{#each handouts}}
-      <li class="session-strip-item handout">
+      <li class="session-strip-item handout" data-order-key="{{orderKey}}" draggable="true">
         <button type="button" id="{{../idPrefix}}-handout-{{@index}}" data-action="toggleHandout" data-key="{{key}}"
-                data-path="{{path}}" aria-pressed="false" aria-label="{{label}}" data-name="{{label}}"
+                data-path="{{path}}" aria-pressed="false" aria-label="{{label}}"
+                aria-describedby="{{@root.idPrefix}}-move-hint" data-name="{{label}}"
                 data-tooltip-text="{{label}}">
           <span class="session-strip-media" data-original="{{path}}">
             {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid fa-scroll session-strip-dummy" aria-hidden="true"></i>{{/if}}
@@ -62,11 +64,12 @@
             data-direction="-1" aria-label="{{@root.prevLabel}}" data-tooltip-text="{{@root.prevLabel}}" hidden></button>
     <button type="button" class="session-strip-page icon fa-solid fa-chevron-right" data-action="pageRow"
             data-direction="1" aria-label="{{@root.nextLabel}}" data-tooltip-text="{{@root.nextLabel}}" hidden></button>
-    <ul class="session-strip-row cards">
+    <ul class="session-strip-row cards" data-order-row="cards">
       {{#each cards}}
-      <li class="session-strip-item card">
+      <li class="session-strip-item card" data-order-key="{{orderKey}}" draggable="true">
         <button type="button" id="{{../idPrefix}}-card-{{@index}}" data-action="toggleCard" data-key="{{key}}"
-                data-path="{{path}}" aria-pressed="false" aria-label="{{label}}" data-name="{{label}}"
+                data-path="{{path}}" aria-pressed="false" aria-label="{{label}}"
+                aria-describedby="{{@root.idPrefix}}-move-hint" data-name="{{label}}"
                 data-tooltip-text="{{label}}">
           <span class="session-strip-media" data-original="{{path}}">
             {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid fa-user session-strip-dummy" aria-hidden="true"></i>{{/if}}

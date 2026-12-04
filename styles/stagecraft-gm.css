@@ -24,6 +24,7 @@
   /* Own value, not Foundry's input background: v13 sets that only on the input itself, which is transparent here
      (the field carries the look), and v14's on <search> barely stands out from the window. */
   --stage-search-background: rgb(255 255 255 / 10%);
+
   --stage-tile-min-inline-size: 14rem;
   --stage-tile-gap: var(--spacer-12);
   --stage-tile-ratio: 16 / 9;
@@ -429,14 +430,14 @@
     }
   }
 
-  /* Segmented chip: icon and text, then pin and remove as separate fields with a divider each. */
+  /* Segmented chip: icon and text (a button that turns the chip round), then pin and remove as separate fields with a
+     divider each. */
   .stage-filter-chip {
     --stage-tag-color: var(--stage-tag-color-other);
     display: flex;
     align-items: stretch;
     margin: 0;
     padding: 0;
-    padding-inline-start: var(--stage-gap);
     border: var(--spacer-2) solid var(--color-border);
     border-inline-start: var(--stage-tag-marker-width) solid var(--stage-tag-color);
     border-radius: var(--stage-tile-radius);
@@ -451,16 +452,32 @@
     &[data-kind="free"] { --stage-tag-color: var(--color-text-primary); }
     &[data-kind="variant"] { --stage-tag-color: var(--color-text-primary); }
 
-    > i {
-      align-self: center;
-      margin-inline-end: var(--stage-gap-tight);
+    /* Excluding: struck through and with a minus (shape, not only colour). */
+    &.exclude .stage-filter-chip-text {
+      text-decoration: line-through;
     }
   }
 
-  .stage-filter-chip-text {
-    align-self: center;
-    padding-block: var(--spacer-2);
-    padding-inline-end: var(--stage-gap);
+  .stage-filter-chip-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--stage-gap-tight);
+    inline-size: auto;
+    block-size: auto;
+    min-block-size: 0;
+    margin: 0;
+    padding: var(--spacer-2) var(--stage-gap);
+    border: none;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    text-align: start;
+
+    &:hover {
+      background: var(--stage-tile-placeholder);
+    }
   }
 
   /* Chip fields: the pin is filled while pinned and an outline otherwise (shape, not only colour). */
@@ -681,6 +698,35 @@
   .stage-tile-tag-extra {
     order: 2;
     display: none;
+  }
+
+  /* Sort "Manual" (MediaBrowser#bindOrder): the dragged tile fades; a line in the gap before or after a tile shows
+     where it would land. */
+  .stage-browser-grid .stage-tile.dragging {
+    opacity: 0.4;
+  }
+
+  .stage-browser-grid .stage-tile:is(.drop-before, .drop-after)::before {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset-block: 0;
+    inline-size: var(--spacer-4);
+    border-radius: var(--spacer-2);
+    background: var(--color-text-primary);
+    pointer-events: none;
+
+    @media (forced-colors: active) {
+      background: Highlight;
+    }
+  }
+
+  .stage-browser-grid .stage-tile.drop-before::before {
+    inset-inline-start: calc(-0.5 * (var(--stage-tile-gap) + var(--spacer-4)));
+  }
+
+  .stage-browser-grid .stage-tile.drop-after::before {
+    inset-inline-end: calc(-0.5 * (var(--stage-tile-gap) + var(--spacer-4)));
   }
 
   .stage-tile:is(:hover, :focus-within) .stage-tile-tags {
@@ -1057,6 +1103,364 @@
     color: var(--stage-current-text-color);
   }
 
+  /* ----- List (views "list" and "list-plain", MediaBrowser) ----- */
+
+  /* One row per entry: checkbox, the image (only in "list"), three lines of text (name, tags, variants), then the
+     marks that apply and the magnifier behind a line at the end. The marks column is as wide as the marks of the
+     browser can be (--stage-row-marks), so the line stands in the same place in every row; the marks pack to its end.
+     With images every row is as high as three lines, also without variants; without images the third line drops. */
+  &:is([data-view="list"], [data-view="list-plain"]) {
+    --stage-row-line: 1.25rem;
+    --stage-row-variant-line: 1.375rem;
+    --stage-row-line-gap: var(--spacer-2);
+    --stage-row-thumb-block-size: calc(2 * var(--stage-row-line) + var(--stage-row-variant-line)
+      + 2 * var(--stage-row-line-gap));
+    --stage-row-mark-size: 1.5rem;
+    --stage-row-marks-inline-size: calc(var(--stage-row-marks, 3) * var(--stage-row-mark-size)
+      + (var(--stage-row-marks, 3) - 1) * var(--spacer-2) + var(--stage-gap) + var(--stage-hairline));
+    --stage-row-rule: color-mix(in srgb, var(--color-text-primary) 12%, transparent);
+    --stage-row-hover: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+    --stage-tag-color-free: var(--color-text-primary);
+    --stage-tile-estimated-block-size: 3.25rem;
+
+    /* The accent of a name for the players is made for the dark scrim of a tile; on a light window it would vanish. */
+    body.theme-light &:not(.theme-dark),
+    &.theme-light {
+      --stage-name-custom-color: color-mix(in srgb, var(--color-warm-2) 75%, black);
+    }
+
+    .stage-browser-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      padding: var(--spacer-2);
+    }
+
+    .stage-group-heading {
+      margin: var(--stage-gap) var(--stage-gap-tight) var(--stage-gap-tight);
+
+      &:first-child {
+        margin-block-start: var(--stage-gap-tight);
+      }
+    }
+
+    .stage-tile.stage-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) var(--stage-row-marks-inline-size);
+      align-items: center;
+      column-gap: var(--stage-gap);
+      padding: var(--stage-gap-tight) var(--stage-gap) var(--stage-gap-tight) calc(var(--stage-gap) - var(--spacer-4));
+      border-inline-start: var(--spacer-4) solid transparent;
+      border-block-end: var(--stage-hairline) solid var(--stage-row-rule);
+      border-radius: 0;
+      box-shadow: none;
+
+      &:hover {
+        background: var(--stage-row-hover);
+      }
+
+      &.selected {
+        background: color-mix(in srgb, var(--stage-selected-color) 16%, transparent);
+      }
+
+      /* What the players see: a green bar at the start; hidden in the cast: faint. */
+      &.current {
+        border-inline-start-color: var(--stage-current-color);
+      }
+
+      &.cast {
+        border-inline-start-color: color-mix(in srgb, var(--stage-current-color) 40%, transparent);
+      }
+
+      /* In the draft (planning mode): a dashed bar instead of the ring around a tile. */
+      &.drafted::after {
+        inset-block: 0;
+        inset-inline: calc(-1 * var(--spacer-4)) auto;
+        border: none;
+        border-inline-start: var(--spacer-4) dashed var(--stage-draft-color);
+        border-radius: 0;
+      }
+
+      /* The image button lies under the whole row: a click anywhere but on a control shows the entry. Above it only
+         the controls take the pointer; everything else lets it through. */
+      > .stage-tile-preview {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        inline-size: auto;
+        block-size: auto;
+        min-block-size: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        background: none;
+
+        &:hover {
+          background: none;
+          box-shadow: none;
+        }
+      }
+
+      > :not(.stage-tile-preview) {
+        position: relative;
+        z-index: 1;
+      }
+
+      > :is(.stage-tile-media, .stage-row-text, .stage-row-marks) {
+        pointer-events: none;
+      }
+    }
+
+    /* The focus ring of the image button, on the row (inside it, so the next row does not cover it). */
+    .stage-tile.stage-row:has(> .stage-tile-preview:focus-visible) {
+      outline-offset: calc(-1 * var(--stage-focus-ring-width));
+    }
+
+    .stage-row > .stage-tile-check {
+      opacity: 1;
+    }
+
+    .stage-row-text {
+      min-inline-size: 0;
+      display: grid;
+      row-gap: var(--stage-row-line-gap);
+      align-content: center;
+    }
+
+    /* Line 1: the name (a button where a click names the entry for the players), then the file name once a name is
+       set. */
+    .stage-row-name {
+      display: flex;
+      align-items: baseline;
+      gap: var(--stage-gap);
+      min-inline-size: 0;
+      line-height: var(--stage-row-line);
+      white-space: nowrap;
+
+      .stage-tile-name {
+        flex: 0 1 auto;
+        min-inline-size: 0;
+        overflow: hidden;
+        color: var(--color-text-primary);
+        font-size: var(--font-size-13);
+        font-weight: bold;
+        line-height: var(--stage-row-line);
+
+        &:hover,
+        &:focus-visible {
+          color: var(--color-text-primary);
+        }
+
+        &.custom {
+          &,
+          &:hover,
+          &:focus-visible {
+            color: var(--stage-name-custom-color);
+          }
+        }
+
+        .stage-tile-name-text {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          overflow-wrap: normal;
+        }
+      }
+
+      > button.stage-tile-name {
+        pointer-events: auto;
+      }
+
+      .stage-tile-name:not(.custom) + .stage-row-file {
+        display: none;
+      }
+    }
+
+    .stage-row-file {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--color-text-subtle);
+      font-size: var(--font-size-12);
+    }
+
+    /* Line 2: the tags that fit, then "+n" with the others in its tooltip (scripts/apps/tile-tag-fit.mjs); hover does
+       not open them here, the row keeps its height. A click on a tag filters, as on a tile. */
+    .stage-row .stage-tile-tags {
+      flex-wrap: nowrap;
+      min-block-size: var(--stage-row-line);
+      overflow: hidden;
+      color: var(--color-text-primary);
+      font-size: var(--font-size-12);
+    }
+
+    .stage-row:is(:hover, :focus-within) .stage-tile-tags {
+      .stage-tile-more-chip:not([hidden]) {
+        display: flex;
+      }
+
+      .stage-tile-tag-extra {
+        display: none;
+      }
+    }
+
+    .stage-row :is(.stage-tile-tag, .stage-tile-chip) {
+      padding-block: 0;
+      background: none;
+      line-height: var(--stage-row-line);
+      pointer-events: auto;
+    }
+
+    .stage-row .stage-tile-tag {
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    /* Line 3: the variant buttons; those that do not fit are cut off (all of them are in the context of the filter). */
+    .stage-row .stage-tile-variants {
+      flex-wrap: nowrap;
+      overflow: hidden;
+
+      button {
+        pointer-events: auto;
+      }
+    }
+
+    /* The marks that apply, packed to the end, behind a line; the magnifier always last. */
+    .stage-row-marks {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      align-self: stretch;
+      gap: var(--spacer-2);
+      padding-inline-start: var(--stage-gap);
+      border-inline-start: var(--stage-hairline) solid var(--stage-row-rule);
+
+      > * {
+        place-items: center;
+        inline-size: var(--stage-row-mark-size);
+        block-size: var(--stage-row-mark-size);
+        min-block-size: 0;
+        padding: 0;
+        border: none;
+        border-radius: 50%;
+        background: none;
+        color: var(--color-text-subtle);
+        font-size: var(--font-size-12);
+        line-height: 1;
+        pointer-events: auto;
+      }
+
+      > :is(.stage-tile-peek, .card-tile-mark) {
+        display: grid;
+      }
+
+      > :is(.stage-row-shown, .stage-row-covered, .stage-tile-speaking) {
+        display: none;
+      }
+
+      > .stage-tile-live {
+        color: var(--stage-current-color);
+      }
+
+      > .stage-tile-lights {
+        color: var(--stagecraft-accent);
+      }
+
+      > .stage-row-shown {
+        color: var(--stage-current-color);
+      }
+
+      > :is(.stage-tile-peek, .stage-tile-speaking):hover {
+        background: var(--stage-row-hover);
+        box-shadow: none;
+        color: var(--color-text-primary);
+      }
+
+      > .stage-tile-speaking[aria-pressed="true"] {
+        background: var(--stage-current-color);
+        color: var(--stage-current-text-color);
+      }
+
+      > :focus-visible {
+        outline: var(--stage-focus-ring-width) solid var(--stage-focus-ring-color);
+        box-shadow: none;
+      }
+    }
+
+    .stage-row.current .stage-row-marks > .stage-tile-live,
+    .stage-row.has-lights .stage-row-marks > .stage-tile-lights,
+    .stage-row.current .stage-row-marks > .stage-row-shown,
+    .stage-row:is(.cast, .covered) .stage-row-marks > .stage-row-covered,
+    .stage-row.working:not(.covered) .stage-row-marks > .stage-tile-speaking {
+      display: grid;
+    }
+
+    /* Sort "Manual": the drop line runs across the row, above or below it. */
+    .stage-browser-grid .stage-tile.stage-row:is(.drop-before, .drop-after)::before {
+      inset-inline: 0;
+      inline-size: auto;
+      block-size: var(--spacer-4);
+    }
+
+    .stage-browser-grid .stage-tile.stage-row.drop-before::before {
+      inset-block: calc(-0.5 * var(--spacer-4)) auto;
+    }
+
+    .stage-browser-grid .stage-tile.stage-row.drop-after::before {
+      inset-block: auto calc(-0.5 * var(--spacer-4));
+    }
+  }
+
+  /* With images: the image in the browser's format, as high as the three lines; the third line stays free without
+     variants, so every row is as high as the others. */
+  &[data-view="list"] {
+    --stage-tile-estimated-block-size: calc(var(--stage-row-thumb-block-size) + 2 * var(--stage-gap-tight)
+      + var(--stage-hairline));
+
+    .stage-tile.stage-row {
+      grid-template-columns: auto auto minmax(0, 1fr) var(--stage-row-marks-inline-size);
+    }
+
+    .stage-row > .stage-tile-media {
+      block-size: var(--stage-row-thumb-block-size);
+      border-radius: var(--stage-tile-radius);
+      overflow: hidden;
+    }
+
+    .stage-row .stage-tile-dummy {
+      font-size: var(--font-size-16);
+    }
+
+    .stage-row-text {
+      grid-template-rows: var(--stage-row-line) var(--stage-row-line) var(--stage-row-variant-line);
+      align-content: start;
+    }
+  }
+
+  /* List without images: the image of a row while the pointer rests on its name (MediaBrowser#showRowPreview). */
+  .stage-row-preview {
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: var(--stage-hairline) solid var(--color-border);
+    border-radius: var(--stage-tile-radius);
+    background: var(--stage-tile-placeholder);
+    box-shadow: var(--stage-popup-shadow);
+    overflow: hidden;
+    pointer-events: none;
+
+    img {
+      display: block;
+      max-inline-size: 20rem;
+      max-block-size: 15rem;
+      border: none;
+    }
+  }
+
   /* Selection bar: floats over the bottom of the tiles while selecting, so it takes no space when hidden and
      pushes nothing when it appears. One row; a long count is cut. The tiles get room below them meanwhile, so the
      last row can be scrolled out from under the bar. */
@@ -1181,6 +1585,8 @@
   --stage-tile-ratio: 2 / 3;
   --stage-tile-min-inline-size: 9rem;
   --stage-tile-estimated-block-size: 13.5rem;
+  /* Marks of a list row: speaking, unknown name, shown or hidden, magnifier. */
+  --stage-row-marks: 4;
 
   /* The card images bring their own frame; the button border would double it (also on hover). */
   .stage-tile-preview {
@@ -1634,6 +2040,8 @@
    Until its thumbnail has loaded once, a tile of unknown format is square. */
 .stagecraft.handout-browser {
   --stage-tile-ratio: 1 / 1;
+  /* Marks of a list row: shown, magnifier. */
+  --stage-row-marks: 2;
   --stage-tile-min-inline-size: 10rem;
   --stage-tile-estimated-block-size: 10rem;
   --handout-row-block-size: 8.5rem;
@@ -3141,9 +3549,39 @@
     }
   }
 
-  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. */
-  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page {
+  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. While
+     an item is dragged to another place (class from SessionStrip#bindOrder), the pair shows as well: browsers do not
+     update :hover during a drag, and resting on a button pages the row. */
+  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page,
+  .ordering .session-strip-pager:has(.dragging) .session-strip-page {
     opacity: 1;
+  }
+
+  /* Own order: the dragged item fades; a line in the gap before or after an item shows where it would land. */
+  .session-strip-item.dragging {
+    opacity: 0.4;
+  }
+
+  .session-strip-item:is(.drop-before, .drop-after)::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inline-size: var(--spacer-2);
+    border-radius: var(--spacer-2);
+    background: var(--color-text-primary);
+    pointer-events: none;
+
+    @media (forced-colors: active) {
+      background: Highlight;
+    }
+  }
+
+  .session-strip-item.drop-before::before {
+    inset-inline-start: calc(-0.5 * (var(--session-strip-gap) + var(--spacer-2)));
+  }
+
+  .session-strip-item.drop-after::before {
+    inset-inline-end: calc(-0.5 * (var(--session-strip-gap) + var(--spacer-2)));
   }
 
   /* The fade: a mask band at each end where more items are (classes from SessionStrip#markPager). The keyboard focus
@@ -3177,6 +3615,7 @@
   }
 
   .session-strip-item {
+    position: relative;
     flex: none;
     margin: 0;
 

@@ -86,6 +86,9 @@ export class StageBrowser extends MediaBrowser {
   /** Whether to show the "review tags" notice; set by a scan, cleared when the GM closes it. */
   #notice = false;
 
+  /** Filter menu "Only Without Stage Name": only locations without a stage name of their own. */
+  #noNameOnly = false;
+
   /** @override */
   _prepareTiles(index, {selected}) {
     const root = String(index?.root ?? "");
@@ -345,6 +348,24 @@ export class StageBrowser extends MediaBrowser {
         ? game.i18n.format("STAGECRAFT.Stage.NameTooltip", {file: fileName})
         : game.i18n.localize("STAGECRAFT.Stage.NameTooltipUnset");
     }
+    // A tile that got a name leaves "Only Without Stage Name" at once.
+    if ( this.#noNameOnly ) this._refilter();
+  }
+
+  /** @override */
+  _viewFilters() {
+    return [{key: "noStageName", label: game.i18n.localize("STAGECRAFT.Stage.FilterNoName"),
+      checked: this.#noNameOnly}];
+  }
+
+  /** @override */
+  _setViewFilter(key, checked) {
+    if ( key === "noStageName" ) this.#noNameOnly = checked;
+  }
+
+  /** @override */
+  _matchesTile(record) {
+    return !this.#noNameOnly || !Object.hasOwn(getStageNames(), record.key);
   }
 
   /**

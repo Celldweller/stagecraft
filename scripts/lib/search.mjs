@@ -35,3 +35,17 @@ export function queryTerms(query) {
 export function matchesTerms(normalizedText, terms) {
   return terms.every(term => normalizedText.includes(term));
 }
+
+/**
+ * Like `matchesTerms`, but a word starting with "-" must not occur (`harbor -night`). A lone "-" counts for nothing.
+ * @param {string} normalizedText  Result of `normalizeSearchText`.
+ * @param {string[]} terms         Result of `queryTerms`.
+ * @returns {boolean}
+ */
+export function matchesQuery(normalizedText, terms) {
+  return terms.every(term => {
+    if ( !term.startsWith("-") ) return normalizedText.includes(term);
+    const word = term.replace(/^-+/, "");
+    return !word || !normalizedText.includes(word);
+  });
+}

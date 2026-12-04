@@ -244,6 +244,11 @@ export class CardBrowser extends MediaBrowser {
     this.#markShown();
   }
 
+  /** Tiles are dragged onto the cast at any time. @override */
+  get _tilesDraggable() {
+    return true;
+  }
+
   /**
    * The history "Recently shown" for the strip's menu, newest first.
    * @param {boolean} planning
@@ -522,7 +527,8 @@ export class CardBrowser extends MediaBrowser {
       }
       else if ( tile ) {
         this.#drag = {kind: "tiles", cards: this.#cardsOf(this._contextKeys(tile))};
-        event.dataTransfer.effectAllowed = "copy";
+        // Copied onto the cast; moved within the grid in the sort "Manual" (MediaBrowser#bindOrder).
+        event.dataTransfer.effectAllowed = "copyMove";
       }
       else return;
       // An own type, so Foundry's drop handlers (canvas, sidebar) do not take it for one of theirs.

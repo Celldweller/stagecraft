@@ -201,6 +201,8 @@
       "VariantCount": "{count} Varianten",
       "BaseVariant": "Standard",
       "Peek": "Große Vorschau (gedrückt halten)",
+      "ListShown": "Für die Spieler sichtbar",
+      "ListCovered": "In der Besetzung, verdeckt",
       "Rescanned": "{count} Bilder eingelesen.",
       "SelectMode": "Auswählen",
       "SelectModeEnd": "Auswahl beenden",
@@ -229,6 +231,7 @@
       "TransitionCurrent": "Stage-Übergang: {transition}"
     },
     "HandoutBrowser": {
+      "FilterNoName": "Nur ohne Namen",
       "Title": "Stagecraft – Handouts",
       "Control": "Handout-Browser",
       "SearchPlaceholder": "Suchen … #Tag /Variante",
@@ -362,7 +365,8 @@
       "Created": "{count} Vorschaubilder erzeugt.",
       "SomeFailed": "{count} Vorschaubilder konnten nicht erzeugt werden. Details in der Browser-Konsole.",
       "Failed": "Vorschaubilder konnten nicht erzeugt werden: {message}",
-      "UploadFailed": "Das Hochladen in den Ordner für Vorschaubilder ist fehlgeschlagen."
+      "UploadFailed": "Das Hochladen in den Ordner für Vorschaubilder ist fehlgeschlagen.",
+      "Recreate": "Vorschaubilder neu erzeugen"
     },
     "ThumbCache": {
       "Menu": {
@@ -386,7 +390,7 @@
       "RegenerateTitle": "Alle Vorschaubilder neu erzeugen?",
       "RegenerateConfirm": "Alle {count} Vorschaubilder werden im neuen Unterordner {next} neu erzeugt. Der bisherige Ordner {folder} wird nicht mehr verwendet.",
       "ShowOrphaned": "Verwaiste auflisten ({count})",
-      "OrphanedHint": "Diese Dateien gehören zu keinem Bild mehr, etwa weil es umbenannt oder gelöscht wurde. Sie lassen sich von Hand löschen.",
+      "OrphanedHint": "Diese Dateien gehören zu keinem Bild mehr, etwa weil es umbenannt oder gelöscht oder sein Vorschaubild neu erzeugt wurde. Sie lassen sich von Hand löschen.",
       "ShowOldFolders": "Nicht mehr verwendete Ordner ({count})",
       "OldFolders": "Nicht mehr verwendete Ordner",
       "OldFoldersHint": "Frühere Unterordner aus „Alle neu erzeugen“. Sie lassen sich samt Inhalt von Hand löschen.",
@@ -440,6 +444,9 @@
       }
     },
     "Filter": {
+      "Exclude": "{value} ausschließen",
+      "Include": "{value} einschließen",
+      "Excluded": "{type}, ausgeschlossen",
       "Suggestions": "Vorschläge",
       "Scopes": "Suche und Sortierung",
       "ScopesLegend": "Freitext sucht in",
@@ -454,7 +461,8 @@
         "name": "Name",
         "recent": "Zuletzt gezeigt zuerst",
         "session": "Session, neueste zuerst",
-        "group": "Gruppiert nach"
+        "group": "Gruppiert nach",
+        "manual": "Manuell, mit Session-Filter"
       },
       "SortPrefix": "Präfix der Gruppen",
       "SortGrouped": "Gruppiert nach {prefix}",
@@ -471,7 +479,15 @@
       "Pin": "{value} anheften (beim Öffnen gesetzt)",
       "Unpin": "{value} nicht mehr anheften",
       "Remove": "Filter {value} entfernen",
-      "ShowLegend": "Anzeigen"
+      "ShowLegend": "Anzeigen",
+      "ViewLegend": "Ansicht",
+      "View": {
+        "tiles": "Kacheln",
+        "list": "Liste",
+        "list-plain": "Liste ohne Vorschaubilder"
+      },
+      "ViewCurrent": "Ansicht: {view}",
+      "ViewStatus": "Angezeigt als: {view}"
     },
     "StageScene": {
       "Menu": {
@@ -529,6 +545,9 @@
       "Title": "Stagecraft"
     },
     "SessionStrip": {
+      "Moved": "{name}: Platz {place} von {count}",
+      "SortByName": "Nach Namen sortieren",
+      "MoveHint": "Zum Verschieben an eine andere Stelle ziehen, mit der Tastatur Alt+← / Alt+→.",
       "Control": "Session-Leiste",
       "Label": "Session-Leiste",
       "Session": "Session",
@@ -698,6 +717,7 @@
       "Cancel": "Abbrechen"
     },
     "Stage": {
+      "FilterNoName": "Nur ohne Stage-Namen",
       "NoScene": "Es ist keine Stage-Szene eingerichtet, Stages lassen sich noch nicht zeigen.",
       "Setup": "Einrichten",
       "Inactive": "Die Stage-Szene „{name}“ ist nicht aktiv. Ein Klick tauscht ihr Bild; Spieler sehen es, sobald sie aktiv ist.",
@@ -854,7 +874,9 @@
         "stage-names": "Stage-Namen",
         "session-log": "Session-Log",
         "unknown-names": "Unbekannte Namen",
-        "handout-names": "Handout-Namen"
+        "handout-names": "Handout-Namen",
+        "thumb-revisions": "Neu erzeugte Vorschaubilder",
+        "session-order": "Reihenfolge der Session-Leiste"
       },
       "ReadOnly": "{kind} lässt sich nicht ändern: Die Datei konnte nicht gelesen werden ({reason}).",
       "Reason": {

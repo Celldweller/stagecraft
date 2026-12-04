@@ -5,13 +5,23 @@
  * - Missing thumbnails are created in a module worker (see workers/thumbnail-worker.mjs) and uploaded with
  *   Foundry's FilePicker. At most CONCURRENCY originals are processed at a time.
  * - Not `ImageHelper.createThumbnail`: it loads every original as a full texture into Foundry's texture cache.
+ * - "Recreate Preview Images" (context menu of a tile) gives the thumbnails of some originals a new revision (GM data
+ *   "thumb-revisions"), so they are missing under their new names and created again, the originals read fresh from
+ *   the server. For an image renamed onto a path that had another image before. The old files become orphaned.
  *
  * Foundry-specific glue only; names, sizes and the comparison live in lib/thumb-key.mjs and are unit-tested.
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting, setSetting } from "./settings.mjs";
 import { MEDIA_INDEXES } from "./media-index.mjs";
+import { changeGMData, getGMData, whenGMDataReady } from "./gm-data.mjs";
 import { THUMB_SPEC, normalizeGeneration, planThumbnails, thumbFolder, thumbStem } from "./lib/thumb-key.mjs";
+
+/** GM data kind with the revisions of recreated thumbnails. */
+const REVISIONS = "thumb-revisions";
+
+/** @returns {Record<string, string>}  Revision by original path (null prototype). */
+const revisions = () => getGMData(REVISIONS).revisions;
 
 /** Originals processed at the same time. */
 const CONCURRENCY = 2;
@@ -46,6 +56,9 @@ let generating = null;
 
 /** @type {Set<string>}  Originals whose thumbnail could not be created (e.g. a broken file). */
 const failed = new Set();
+
+/** @type {Set<string>}  Originals to read fresh from the server (not from the browser's cache) when next created. */
+const refetch = new Set();
 
 /** Set when another run is requested while one is going on. */
 let pending = false;
@@ -205,6 +218,38 @@ export async function regenerateThumbnails() {
 }
 
 /**
+ * Recreate the thumbnails of some originals: each gets a new revision, i.e. a new file name, and its original is
+ * read fresh from the server. For an image renamed onto a path whose old thumbnail shows another picture.
+ * @param {string[]} paths  Original paths (the preferred file of each variant, as the tiles show them).
+ * @returns {Promise<void>}
+ */
+export async function recreateThumbnails(paths) {
+  if ( !game.user.isGM ) return;
+  const list = [...new Set(paths)].filter(path => (typeof path === "string") && path);
+  if ( !list.length ) return;
+  const changes = Object.fromEntries(list.map(path => [path, foundry.utils.randomID(8)]));
+  for ( const path of list ) {
+    failed.delete(path);
+    refetch.add(path);
+  }
+  // Throws while the kind is locked (its file could not be read); then nothing changes. The change calls
+  // `onThumbRevisionsChanged` (GM data hook); if the cache folder was not listed yet, that happens here.
+  await changeGMData(REVISIONS, [{op: "revisions", changes}]);
+  await loadThumbnails();
+  return requestThumbnails();
+}
+
+/**
+ * The revisions changed (this GM or another): match the listing again and create what is missing now. Thumbnails
+ * another GM made are not in this listing; this browser makes its own under the same name, as after a rescan.
+ */
+export function onThumbRevisionsChanged() {
+  if ( !present ) return;
+  refreshThumbnailPlan();
+  requestThumbnails();
+}
+
+/**
  * Numbered subfolders of the cache root other than the current one: earlier generations nobody uses any more.
  * @returns {Promise<string[]>}
  */
@@ -244,7 +289,8 @@ function originalGroups() {
 async function listCache() {
   const token = runToken;
   const {source, folder} = thumbStore();
-  const files = await browseFiles(source, folder);
+  // The revisions first: without them a recreated thumbnail would be matched to its old file.
+  const [files] = await Promise.all([browseFiles(source, folder), whenGMDataReady(REVISIONS)]);
   if ( token !== runToken ) return;
   listedFiles = files;
   planCache();
@@ -271,8 +317,9 @@ function planCache() {
   const groups = originalGroups();
   present = new Map();
   const orphanSets = [];
+  const known = revisions();
   for ( const {source, paths} of groups ) {
-    const plan = planThumbnails({source, originals: paths, listed: listedFiles});
+    const plan = planThumbnails({source, originals: paths, listed: listedFiles, revisions: known});
     for ( const [path, file] of plan.present ) present.set(path, file);
     orphanSets.push(new Set(plan.orphaned));
   }
@@ -298,9 +345,10 @@ async function generateMissing() {
   await loadThumbnails();
   const token = runToken;
   planCache();
+  const known = revisions();
   const missing = originalGroups().flatMap(({source, paths}) => paths
     .filter(path => !present.has(path) && !failed.has(path))
-    .map(path => ({source, path})));
+    .map(path => ({source, path, revision: Object.hasOwn(known, path) ? known[path] : ""})));
   if ( !missing.length ) return;
 
   const store = thumbStore();
@@ -318,11 +366,12 @@ async function generateMissing() {
   let uploadError = null;
   const queue = [...missing];
 
-  const runOne = async ({source, path}) => {
+  const runOne = async ({source, path, revision}) => {
     try {
-      const result = await worker.create(new URL(path, document.baseURI).href);
+      const fresh = refetch.has(path);
+      const result = await worker.create(new URL(path, document.baseURI).href, {fresh});
       if ( (token !== runToken) || uploadError ) return;
-      const name = `${thumbStem(source, path)}.${result.ext}`;
+      const name = `${thumbStem(source, path, THUMB_SPEC, revision)}.${result.ext}`;
       const file = new File([result.blob], name, {type: result.type});
       const response = await FilePicker.upload(store.source, store.folder, file, {}, {notify: false});
       if ( !response?.path ) {
@@ -332,11 +381,17 @@ async function generateMissing() {
       }
       if ( token !== runToken ) return;
       listedFiles.push(response.path);
-      present.set(path, response.path);
+      // Recreated again while this one was made: the newer revision is still missing (the next run makes it).
+      const now = revisions();
+      const current = (Object.hasOwn(now, path) ? now[path] : "") === revision;
+      if ( current ) {
+        present.set(path, response.path);
+        refetch.delete(path);
+      }
       sourceBytes += result.sourceBytes;
       thumbBytes += result.blob.size;
       status.done++;
-      Hooks.callAll(THUMBNAILS_HOOK, getThumbnailStatus(), {path, url: response.path});
+      Hooks.callAll(THUMBNAILS_HOOK, getThumbnailStatus(), current ? {path, url: response.path} : null);
     } catch ( err ) {
       if ( token !== runToken ) return;
       failed.add(path);
@@ -392,13 +447,14 @@ class ThumbnailWorker {
 
   /**
    * @param {string} url  Absolute URL of the original.
+   * @param {{fresh?: boolean}} [options]  fresh: ask the server again instead of taking the browser's cached copy.
    * @returns {Promise<{blob: Blob, type: string, ext: string, width: number, height: number, sourceBytes: number}>}
    */
-  create(url) {
+  create(url, {fresh=false}={}) {
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       this.#requests.set(id, {resolve, reject});
-      this.#worker.postMessage({id, url, width: THUMB_SPEC.width, quality: THUMB_SPEC.quality});
+      this.#worker.postMessage({id, url, width: THUMB_SPEC.width, quality: THUMB_SPEC.quality, fresh});
     });
   }
 

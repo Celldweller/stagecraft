@@ -2,7 +2,7 @@
  * Thumbnail worker (module worker). Loads an original, scales it down and encodes it, off the main thread.
  * Decoding and encoding a large image takes well over 250 ms, which would block the UI.
  *
- * Message in:  {id, url, width, quality}
+ * Message in:  {id, url, width, quality, fresh}  (fresh: ask the server again, not the browser's cache)
  * Message out: {id, ok: true, blob, type, ext, width, height, sourceBytes} | {id, ok: false, error}
  *
  * The worker never uploads anything; that stays on the main thread with Foundry's FilePicker.
@@ -10,9 +10,9 @@
 import { THUMB_FORMATS, thumbnailSize } from "../lib/thumb-key.mjs";
 
 self.addEventListener("message", async event => {
-  const {id, url, width, quality} = event.data ?? {};
+  const {id, url, width, quality, fresh} = event.data ?? {};
   try {
-    const result = await createThumbnail(url, width, quality);
+    const result = await createThumbnail(url, width, quality, fresh === true);
     self.postMessage({id, ok: true, ...result});
   } catch ( err ) {
     self.postMessage({id, ok: false, error: String(err?.message ?? err)});
@@ -23,10 +23,11 @@ self.addEventListener("message", async event => {
  * @param {string} url       Absolute URL of the original.
  * @param {number} maxWidth
  * @param {number} quality   0–1.
+ * @param {boolean} fresh     Revalidate with the server: the file at this path may have changed (renamed onto it).
  */
-async function createThumbnail(url, maxWidth, quality) {
+async function createThumbnail(url, maxWidth, quality, fresh) {
   if ( typeof url !== "string" ) throw new TypeError("No URL given");
-  const response = await fetch(url, {credentials: "same-origin"});
+  const response = await fetch(url, {credentials: "same-origin", cache: fresh ? "no-cache" : "default"});
   if ( !response.ok ) throw new Error(`HTTP ${response.status}`);
   const source = await response.blob();
 
