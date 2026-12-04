@@ -21,6 +21,9 @@
   /* Height of the floating selection bar: one button row with its padding and border. */
   --stage-selection-bar-block-size: calc(var(--input-height) + 2 * var(--stage-gap-tight) + 2 * var(--spacer-2));
   --stage-search-min-inline-size: 18rem;
+  /* Own value, not Foundry's input background: v13 sets that only on the input itself, which is transparent here
+     (the field carries the look), and v14's on <search> barely stands out from the window. */
+  --stage-search-background: rgb(255 255 255 / 10%);
   --stage-tile-min-inline-size: 14rem;
   --stage-tile-gap: var(--spacer-12);
   --stage-tile-ratio: 16 / 9;
@@ -83,6 +86,12 @@
   --stage-name-custom-color: var(--stagecraft-accent);
   /* Tile button whose image is being switched to (players are still loading it). */
   --stage-busy-opacity: 0.6;
+
+  /* Light interface (or a window themed light on its own): a light field would vanish, a slight shade stands out. */
+  body.theme-light &:not(.theme-dark),
+  &.theme-light {
+    --stage-search-background: rgb(0 0 0 / 8%);
+  }
 
   .window-content {
     position: relative;
@@ -276,7 +285,7 @@
     min-inline-size: 0;
     border: 1px solid var(--input-border-color);
     border-radius: var(--stage-tile-radius);
-    background: var(--input-background-color);
+    background: var(--stage-search-background);
     box-shadow: var(--input-box-shadow);
 
     &:focus-within {
