@@ -22,6 +22,7 @@ import {
 } from "../lib/handouts.mjs";
 import { getSetting, setSetting } from "../settings.mjs";
 import { mergeTagLists, sortTagsForDisplay } from "../lib/tags.mjs";
+import { isListView } from "../lib/browser-view.mjs";
 import { getTagOrder, getTags } from "../tag-store.mjs";
 import { EAGER_TILES, MediaBrowser, tagLabel, tileVariants } from "./media-browser.mjs";
 import {
@@ -251,10 +252,11 @@ export class HandoutBrowser extends MediaBrowser {
     }
   }
 
-  /** The tile layout of the setting, without a re-render. */
+  /** The tile layout of the setting, without a re-render; none in a list (the layouts are those of the tiles). */
   #applyLayout() {
     if ( !this.element?.isConnected ) return;
-    this.element.dataset.layout = choiceOr(getSetting("handoutBrowserLayout"), HANDOUT_BROWSER_LAYOUTS,
+    if ( isListView(this._view) ) delete this.element.dataset.layout;
+    else this.element.dataset.layout = choiceOr(getSetting("handoutBrowserLayout"), HANDOUT_BROWSER_LAYOUTS,
       DEFAULT_HANDOUT_BROWSER_LAYOUT);
   }
 

@@ -10,6 +10,7 @@ import { FIT_MODES } from "./lib/view-lock.mjs";
 import { DEFAULT_STAGE_TRANSITION, STAGE_TRANSITIONS } from "./lib/stage-transitions.mjs";
 import { DEFAULT_TAG_ORDER } from "./lib/tags.mjs";
 import { DEFAULT_SORT } from "./lib/sort.mjs";
+import { DEFAULT_BROWSER_VIEW } from "./lib/browser-view.mjs";
 import { GM_DATA_SOURCES } from "./lib/gm-data.mjs";
 import {
   CARDS_ON_STAGE_SWITCH, CARD_POSITIONS, CARD_SIZE, CARD_TRANSITIONS, DEFAULT_CARDS_ON_STAGE_SWITCH,
@@ -78,6 +79,9 @@ export const SETTINGS = Object.freeze({
   stageBrowserSort: "stageBrowserSort",
   cardBrowserSort: "cardBrowserSort",
   handoutBrowserSort: "handoutBrowserSort",
+  stageBrowserView: "stageBrowserView",
+  cardBrowserView: "cardBrowserView",
+  handoutBrowserView: "handoutBrowserView",
   stageBrowserWindow: "stageBrowserWindow",
   cardBrowserWindow: "cardBrowserWindow",
   handoutBrowserWindow: "handoutBrowserWindow",
@@ -624,6 +628,17 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
       config: false,
       type: Object,
       default: {...DEFAULT_SORT}
+    });
+  }
+
+  // View of each browser (lib/browser-view.mjs): tiles, list, list without preview images; per GM browser, like the
+  // sort order.
+  for ( const key of [SETTINGS.stageBrowserView, SETTINGS.cardBrowserView, SETTINGS.handoutBrowserView] ) {
+    game.settings.register(MODULE_ID, key, {
+      scope: "client",
+      config: false,
+      type: String,
+      default: DEFAULT_BROWSER_VIEW
     });
   }
 

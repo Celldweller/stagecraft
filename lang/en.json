@@ -201,6 +201,8 @@
       "VariantCount": "{count} variants",
       "BaseVariant": "Default",
       "Peek": "Large Preview (Hold)",
+      "ListShown": "Shown to the players",
+      "ListCovered": "In the cast, hidden",
       "Rescanned": "Indexed {count} images.",
       "SelectMode": "Select",
       "SelectModeEnd": "End Selection",
@@ -477,7 +479,15 @@
       "Pin": "Pin {value} (Set on Opening)",
       "Unpin": "Unpin {value}",
       "Remove": "Remove Filter {value}",
-      "ShowLegend": "Show"
+      "ShowLegend": "Show",
+      "ViewLegend": "View",
+      "View": {
+        "tiles": "Tiles",
+        "list": "List",
+        "list-plain": "List Without Thumbnails"
+      },
+      "ViewCurrent": "View: {view}",
+      "ViewStatus": "Shown as: {view}"
     },
     "StageScene": {
       "Menu": {

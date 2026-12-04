@@ -28,6 +28,7 @@ import {
   SESSION_PREFIX, SORT_MODES, groupPrefixes, isDefaultSort, normalizeSort, sortRecords
 } from "../lib/sort.mjs";
 import { readWindowPosition } from "../lib/window-position.mjs";
+import { BROWSER_VIEWS, DEFAULT_BROWSER_VIEW, isListView, normalizeView, showsThumbnails } from "../lib/browser-view.mjs";
 import { splitTag, tagKind } from "../lib/tags.mjs";
 import { TAGS_HOOK, getTagOrder } from "../tag-store.mjs";
 import { getRecent } from "../recent.mjs";
@@ -46,15 +47,21 @@ import { SESSION_ORDER_HOOK, moveSessionLocation, sessionLocationRanks } from ".
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
-/** Per kind of browser: its client settings (window, sort) and the prefix of its element ids. */
+/** Per kind of browser: its client settings (window, sort, view) and the prefix of its element ids. */
 const KIND_CONFIG = Object.freeze({
-  stages: Object.freeze({window: "stageBrowserWindow", sort: "stageBrowserSort", idPrefix: "stage"}),
-  cards: Object.freeze({window: "cardBrowserWindow", sort: "cardBrowserSort", idPrefix: "card"}),
-  handouts: Object.freeze({window: "handoutBrowserWindow", sort: "handoutBrowserSort", idPrefix: "handout"})
+  stages: Object.freeze({window: "stageBrowserWindow", sort: "stageBrowserSort", view: "stageBrowserView",
+    idPrefix: "stage"}),
+  cards: Object.freeze({window: "cardBrowserWindow", sort: "cardBrowserSort", view: "cardBrowserView",
+    idPrefix: "card"}),
+  handouts: Object.freeze({window: "handoutBrowserWindow", sort: "handoutBrowserSort", view: "handoutBrowserView",
+    idPrefix: "handout"})
 });
 
 /** Tiles rendered without deferral; roughly the first screenful at default window size. */
 export const EAGER_TILES = 24;
+
+/** How long the pointer rests on a name in the list without preview images before its image shows (ms). */
+const ROW_PREVIEW_DELAY = 400;
 
 /** @param {import("../thumbnails.mjs").ThumbnailStatus} status */
 function thumbState(status) {
@@ -243,6 +250,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @type {string|null}  Key of the tile being dragged to another place (sort "Manual"). */
   #orderDrag = null;
 
+  /** @type {HTMLElement|null}  The image shown while the pointer rests on a name (list without preview images). */
+  #rowPreview = null;
+
   /** @type {ReturnType<typeof collectFilterValues>}  Tags (and variants) with counts, for suggestions. */
   #filterValues = [];
 
@@ -303,7 +313,11 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#chips ??= this.#pinnedChips();
     const prepared = this._prepareTiles(index, {selected: this.#selected});
     this.#records = prepared.records;
+    const gridSession = this.#manualSession;
     const tiles = this.#orderTiles(prepared.tiles);
+    // Sort "Manual": only a rendered grid stands in the order just worked out. A render of other parts (a new chip)
+    // keeps the session the grid shows, so #applyFilter sees a changed session chip and sorts again.
+    if ( !options.parts?.includes("grid") ) this.#manualSession = gridSession;
     this.#renderedThumbState = thumbState(getThumbnailStatus());
     this.#filterValues = collectFilterValues([...this.#records.values()]);
     const scopes = normalizeScopes(getSetting("searchScopes"));
@@ -315,6 +329,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       infoTooltip: this.#infoWithSaveState(this.#infoHelp = this.#infoTooltip(index), getGMDataState()),
       selectModeHint: this._t("SelectModeHint"),
       view: this.#viewState(),
+      views: this.#viewContext(),
+      list: isListView(this._view),
+      listThumbs: isListView(this._view) && showsThumbnails(this._view),
       sort: this.#sortContext(),
       peekLabel: game.i18n.localize("STAGECRAFT.Browser.Peek"),
       scopes: this.constructor.SCOPES.map(key => ({
@@ -451,6 +468,8 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     const place = (tile, event) => {
       if ( tile.dataset.key === this.#orderDrag ) return null;
       const box = tile.getBoundingClientRect();
+      // A list runs downwards: the upper or the lower half of a row.
+      if ( isListView(this._view) ) return {key: tile.dataset.key, after: event.clientY > box.top + (box.height / 2)};
       const rtl = getComputedStyle(tile).direction === "rtl";
       const second = event.clientX > box.left + (box.width / 2);
       return {key: tile.dataset.key, after: rtl ? !second : second};
@@ -506,14 +525,17 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       mark(null);
     });
     root.addEventListener("keydown", event => {
-      if ( !event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key) ) return;
+      // In the list also Alt+↑ / Alt+↓, as it runs downwards.
+      const vertical = ["ArrowUp", "ArrowDown"].includes(event.key) && isListView(this._view);
+      if ( !event.altKey || !(vertical || ["ArrowLeft", "ArrowRight"].includes(event.key)) ) return;
       const tile = tileOf(event.target);
       const session = this.#chipSession();
       if ( !tile || !session || !this.#canOrder() ) return;
       event.preventDefault();
       event.stopPropagation();
       const rtl = getComputedStyle(tile).direction === "rtl";
-      const step = ((event.key === "ArrowRight") !== rtl) ? 1 : -1;
+      const step = vertical ? ((event.key === "ArrowDown") ? 1 : -1)
+        : (((event.key === "ArrowRight") !== rtl) ? 1 : -1);
       const shown = [...tile.parentElement.querySelectorAll(":scope > .stage-tile[data-key]:not([hidden])")];
       const neighbour = shown[shown.indexOf(tile) + step];
       if ( !neighbour ) return;
@@ -554,6 +576,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#bindFilterInput();
       this.#markSaveState(getGMDataState(), {announce: false});
     }
+    this.element.dataset.view = this._view;
     if ( options.parts.includes("grid") ) this.#renderGroups();
     this.#applyFilter();
     this.#showThumbnailProgress(getThumbnailStatus());
@@ -564,6 +587,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
         this.#tagFitter.attach(grid, this.element.querySelector(".stage-browser-body"), EAGER_TILES);
         this.#bindVariantPreview(grid);
         this.#bindTilePeek(grid);
+        this.#bindRowPreview(grid);
       }
       else this.#tagFitter.detach();
       this.#markDraggable();
@@ -577,6 +601,8 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#saveState = null;
     this.#tagFitter.detach();
     hideImagePeek();
+    this.#rowPreview?.remove();
+    this.#rowPreview = null;
     this.#selected.clear();
     this.#anchor = null;
     this.#selecting = false;
@@ -619,6 +645,149 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     box.querySelector("[data-role=thumbs-count]").textContent = game.i18n.format("STAGECRAFT.Thumbs.Progress", {
       done: status.done + status.failed, total: status.total
     });
+  }
+
+  /* -------------------------------------------- */
+  /*  View: tiles or a list                       */
+  /* -------------------------------------------- */
+
+  /**
+   * The view in force: tiles, a list, or a list without preview images.
+   * @returns {"tiles"|"list"|"list-plain"}
+   * @protected
+   */
+  get _view() {
+    return normalizeView(getSetting(KIND_CONFIG[this.kind].view));
+  }
+
+  /** @returns {string}  The view in force, as text. */
+  #viewLabel() {
+    return game.i18n.localize(`STAGECRAFT.Filter.View.${this._view}`);
+  }
+
+  /** Data of the view fieldset in the scope popover. */
+  #viewContext() {
+    const view = this._view;
+    return BROWSER_VIEWS.map(value => ({
+      value, label: game.i18n.localize(`STAGECRAFT.Filter.View.${value}`), checked: value === view
+    }));
+  }
+
+  /** A view was chosen: store it, render the tiles or rows anew, say so once. */
+  async #onViewChange() {
+    const view = normalizeView(this.element.querySelector("input[name=view]:checked")?.value);
+    await setSetting(KIND_CONFIG[this.kind].view, view);
+    if ( !this.element?.isConnected ) return;
+    this.#hideRowPreview();
+    await this.render({parts: ["grid"]});
+    this.element.querySelector(".stage-browser-body")?.scrollTo({top: 0});
+    this.#markViewButton();
+    const status = this.element.querySelector("[data-role=sort-status]");
+    if ( status ) status.textContent = game.i18n.format("STAGECRAFT.Filter.ViewStatus", {view: this.#viewLabel()});
+  }
+
+  /**
+   * List without preview images: resting the pointer on a name shows that one image (its thumbnail) beside it,
+   * until the pointer leaves, a button is pressed or the list scrolls. The magnifier stays the way for the keyboard.
+   * Delegated on the grid, which is new on every render.
+   * @param {HTMLElement} grid
+   */
+  #bindRowPreview(grid) {
+    if ( this._view !== "list-plain" ) return;
+    // The text of a row lets the pointer through to the image button below it (a click there shows the entry), so
+    // the pointer is never "over" a name; where it is comes from the boxes of the name's parts instead.
+    let timer = null;
+    let current = null;
+    const hide = () => {
+      clearTimeout(timer);
+      timer = null;
+      current = null;
+      this.#hideRowPreview();
+    };
+    grid.addEventListener("pointermove", event => {
+      const name = MediaBrowser.#rowNameAt(event);
+      if ( name === current ) return;
+      hide();
+      if ( !name ) return;
+      current = name;
+      timer = setTimeout(() => this.#showRowPreview(name), ROW_PREVIEW_DELAY);
+    });
+    grid.addEventListener("pointerleave", hide);
+    grid.addEventListener("pointerdown", hide);
+    grid.closest(".stage-browser-body")?.addEventListener("scroll", hide, {passive: true});
+  }
+
+  /**
+   * The name of a list row under the pointer: the name itself or the file name after it, not the empty rest of the
+   * line.
+   * @param {PointerEvent} event
+   * @returns {HTMLElement|null}
+   */
+  static #rowNameAt(event) {
+    const name = event.target.closest?.(".stage-row")?.querySelector(".stage-row-name");
+    if ( !name ) return null;
+    for ( const part of name.children ) {
+      const box = part.getBoundingClientRect();
+      if ( (event.clientX >= box.left) && (event.clientX <= box.right) && (event.clientY >= box.top)
+        && (event.clientY <= box.bottom) ) return name;
+    }
+    return null;
+  }
+
+  /**
+   * Show the image of a row beside its name (see #bindRowPreview). Nothing while its thumbnail is pending.
+   * @param {HTMLElement} name
+   */
+  #showRowPreview(name) {
+    const tile = name.closest(".stage-tile");
+    const path = tile?.querySelector(".stage-tile-preview")?.dataset.path;
+    const url = path ? this._tileImage(path) : null;
+    if ( !url || !this.element?.isConnected || !name.isConnected ) return;
+    let preview = this.#rowPreview;
+    if ( !preview?.isConnected ) {
+      // In the top layer, so the scrolling list does not clip it; decoration only (the magnifier is the accessible
+      // way to the image).
+      preview = this.#rowPreview = document.createElement("div");
+      preview.className = "stage-row-preview";
+      preview.popover = "manual";
+      preview.setAttribute("aria-hidden", "true");
+      const img = document.createElement("img");
+      img.alt = "";
+      img.decoding = "async";
+      // Placed once its size is known (above the name if it does not fit below).
+      img.addEventListener("load", () => this.#placeRowPreview());
+      preview.append(img);
+      this.element.append(preview);
+    }
+    this.#rowPreviewAnchor = name;
+    const img = preview.querySelector("img");
+    if ( img.getAttribute("src") !== url ) img.src = url;
+    if ( !preview.matches(":popover-open") ) preview.showPopover();
+    this.#placeRowPreview();
+  }
+
+  /** @type {HTMLElement|null}  The name the row preview belongs to. */
+  #rowPreviewAnchor = null;
+
+  /** Put the row preview below the row of its name (so the row stays readable), or above it if there is no room. */
+  #placeRowPreview() {
+    const preview = this.#rowPreview;
+    const anchor = this.#rowPreviewAnchor;
+    if ( !preview?.matches(":popover-open") || !anchor?.isConnected ) return;
+    const gap = 4;
+    const row = (anchor.closest(".stage-row") ?? anchor).getBoundingClientRect();
+    const {width, height} = preview.getBoundingClientRect();
+    const below = row.bottom + gap;
+    const top = ((below + height) <= window.innerHeight) ? below : Math.max(gap, row.top - gap - height);
+    const left = Math.min(Math.max(gap, anchor.getBoundingClientRect().left), window.innerWidth - width - gap);
+    preview.style.top = `${Math.round(top)}px`;
+    preview.style.left = `${Math.round(left)}px`;
+  }
+
+  /** Hide the row preview. */
+  #hideRowPreview() {
+    this.#rowPreviewAnchor = null;
+    if ( this.#rowPreview?.matches(":popover-open") ) this.#rowPreview.hidePopover();
   }
 
   /* -------------------------------------------- */
@@ -690,7 +859,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     const filters = this._viewFilters().filter(f => f.checked);
     if ( filters.length ) parts.push(filters.map(f => f.label).join(", "));
-    return {active: customScopes || !isDefaultSort(this.#sortChoice()) || (filters.length > 0),
+    const customView = this._view !== DEFAULT_BROWSER_VIEW;
+    if ( customView ) parts.push(game.i18n.format("STAGECRAFT.Filter.ViewCurrent", {view: this.#viewLabel()}));
+    return {active: customScopes || !isDefaultSort(this.#sortChoice()) || (filters.length > 0) || customView,
       label: parts.join(" · ")};
   }
 
@@ -946,6 +1117,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     for ( const radio of this.element.querySelectorAll("input[name=sort]") ) {
       radio.addEventListener("change", () => this.#onSortChange());
+    }
+    for ( const radio of this.element.querySelectorAll("input[name=view]") ) {
+      radio.addEventListener("change", () => this.#onViewChange());
     }
     this.element.querySelector("select[name=sortPrefix]")?.addEventListener("change", () => {
       // Choosing a prefix means grouping by it.
@@ -1268,12 +1442,15 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
   #showVariant(tile, variant) {
     const preview = tile.querySelector(".stage-tile-preview");
     const media = tile.querySelector(".stage-tile-media");
-    if ( !preview || !media || (preview.dataset.path === variant.path) ) return;
+    if ( !preview || (preview.dataset.path === variant.path) ) return;
     preview.dataset.path = variant.path;
-    media.dataset.original = variant.path;
-    const url = this._tileImage(variant.path);
-    if ( url ) showImage(media, url);
-    else clearImage(media);
+    // A row of the list without preview images has no image to swap.
+    if ( media ) {
+      media.dataset.original = variant.path;
+      const url = this._tileImage(variant.path);
+      if ( url ) showImage(media, url);
+      else clearImage(media);
+    }
     for ( const button of tile.querySelectorAll(".stage-tile-variants button") ) {
       button.classList.toggle("shown", button.dataset.path === variant.path);
     }

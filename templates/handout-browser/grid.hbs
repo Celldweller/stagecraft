@@ -10,6 +10,66 @@
         (data-layout on the window, --tile-ratio: the handout's format once known). --}}
   <ul class="stage-browser-grid">
     {{#each tiles}}
+    {{#if @root.list}}
+    {{!-- A row of the list (views "list" and "list-plain", MediaBrowser): checkbox, the image (only with preview
+          images), three lines (name, tags, variants), then the marks that apply and the magnifier at the end. The
+          image button lies under the whole row (styles/stagecraft-gm.css), so a click anywhere else in the row does
+          what a click on a tile does. Classes as on the tile, so selection, marks and filters work the same. --}}
+    <li class="stage-tile stage-row{{#if deferred}} deferred{{/if}}{{#if selected}} selected{{/if}}" data-key="{{key}}">
+      <input type="checkbox" class="stage-tile-check" data-action="toggleTile" aria-label="{{selectLabel}}"
+             {{#if selected}}checked{{/if}}>
+      <button type="button" class="stage-tile-preview" data-action="selectHandout" data-path="{{original}}"
+              aria-label="{{label}}"></button>
+      {{#if @root.listThumbs}}
+      <span class="stage-tile-media" data-original="{{original}}" aria-hidden="true">
+        <i class="stage-tile-dummy fa-solid fa-scroll"></i>
+        {{#if src}}
+        <img src="{{src}}" alt="" width="400" height="400" loading="lazy" decoding="async">
+        {{/if}}
+      </span>
+      {{/if}}
+      <div class="stage-row-text">
+        {{!-- The name button shows the name for the players once set (HandoutBrowser#applyNames); the file name
+              follows it then, small. --}}
+        <div class="stage-row-name">
+          <button type="button" class="stage-tile-name" data-action="renameHandout" data-file-name="{{name}}">
+            <i class="fa-solid fa-users stage-tile-name-icon" aria-hidden="true"></i>
+            <span class="stage-tile-name-text">{{name}}</span>
+          </button>
+          <span class="stage-row-file" aria-hidden="true">{{name}}</span>
+        </div>
+          <span class="stage-tile-tags" aria-hidden="true">
+            {{#each tags}}
+            <span class="stage-tile-tag" data-kind="{{kind}}" data-tag="{{tag}}" data-tooltip-text="{{tag}}">{{text}}</span>
+            {{/each}}
+            {{#if tags.length}}
+            <span class="stage-tile-chip stage-tile-more-chip" hidden>
+              <i class="fa-solid fa-tags"></i> <span class="stage-tile-more-count"></span>
+            </span>
+            {{/if}}
+          </span>
+          {{#if hasVariants}}
+          <ul class="stage-tile-variants" aria-label="{{localize "STAGECRAFT.Browser.Variants"}}">
+            {{#each variants}}
+            <li>
+              <button type="button" data-action="selectHandout" data-path="{{path}}"
+                      {{#if isBase}}class="base"{{/if}}>{{label}}</button>
+            </li>
+            {{/each}}
+          </ul>
+          {{/if}}
+      </div>
+      <div class="stage-row-marks">
+        <span class="stage-row-shown" data-tooltip="STAGECRAFT.Browser.ListShown">
+          <i class="fa-solid fa-eye" aria-hidden="true"></i>
+        </span>
+        <button type="button" class="stage-tile-peek" aria-label="{{@root.peekLabel}}"
+                data-tooltip-text="{{@root.peekLabel}}">
+          <i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>
+        </button>
+      </div>
+    </li>
+    {{else}}
     <li class="stage-tile{{#if deferred}} deferred{{/if}}{{#if selected}} selected{{/if}}" data-key="{{key}}"
         {{#if ratio}}style="--tile-ratio: {{ratio}}"{{/if}}>
       <button type="button" class="stage-tile-preview" data-action="selectHandout" data-path="{{original}}"
@@ -71,6 +131,7 @@
         {{/if}}
       </div>
     </li>
+    {{/if}}
     {{/each}}
   </ul>
   {{/unless}}

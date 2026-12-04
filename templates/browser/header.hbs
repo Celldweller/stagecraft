@@ -38,6 +38,15 @@
         {{/each}}
       </fieldset>
       {{/if}}
+      {{!-- Tiles or a list (with or without preview images); per browser, MediaBrowser#onViewChange. --}}
+      <fieldset class="stage-view">
+        <legend>{{localize "STAGECRAFT.Filter.ViewLegend"}}</legend>
+        {{#each views}}
+        <label>
+          <input type="radio" name="view" value="{{value}}" {{#if checked}}checked{{/if}}> {{label}}
+        </label>
+        {{/each}}
+      </fieldset>
       <fieldset class="stage-sort">
         <legend>{{localize "STAGECRAFT.Filter.SortLegend"}}</legend>
         {{#each sort.modes}}

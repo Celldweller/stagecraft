@@ -201,6 +201,8 @@
       "VariantCount": "{count} Varianten",
       "BaseVariant": "Standard",
       "Peek": "Große Vorschau (gedrückt halten)",
+      "ListShown": "Für die Spieler sichtbar",
+      "ListCovered": "In der Besetzung, verdeckt",
       "Rescanned": "{count} Bilder eingelesen.",
       "SelectMode": "Auswählen",
       "SelectModeEnd": "Auswahl beenden",
@@ -477,7 +479,15 @@
       "Pin": "{value} anheften (beim Öffnen gesetzt)",
       "Unpin": "{value} nicht mehr anheften",
       "Remove": "Filter {value} entfernen",
-      "ShowLegend": "Anzeigen"
+      "ShowLegend": "Anzeigen",
+      "ViewLegend": "Ansicht",
+      "View": {
+        "tiles": "Kacheln",
+        "list": "Liste",
+        "list-plain": "Liste ohne Vorschaubilder"
+      },
+      "ViewCurrent": "Ansicht: {view}",
+      "ViewStatus": "Angezeigt als: {view}"
     },
     "StageScene": {
       "Menu": {
