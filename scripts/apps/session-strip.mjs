@@ -22,6 +22,10 @@
  * the cast holds cards) and "Close handout" (only while one is shown), as in the Stagecraft controls, so the GM need
  * not switch to that group.
  *
+ * Own order: an item dragged within its row moves there (a line shows where; while dragging, the page buttons show and
+ * page the row when the pointer rests on them); Alt+← / Alt+→ moves the focused item a place. "Sort by Name" in an
+ * item's context menu takes its row back to the order by name. Kept per session and row as GM data (session-order.mjs).
+ *
  * Open or closed and the chosen session are kept in the GM's browser (client settings); the strip opens again with
  * the next load. A chosen session holds until a newer one comes up, which then takes over. No frame: it sits in
  * Foundry's interface like the macro bar and scales with it. Its left edge stays where the middle column begins; its
@@ -62,6 +66,10 @@ import {
   HANDOUT_HOOK, HANDOUT_NAMES_HOOK, closeHandout, getHandoutNames, getShownHandout, toggleShownHandout
 } from "../handout-layer.mjs";
 import { retryFailedImages } from "./image-retry.mjs";
+import {
+  SESSION_ORDER_HOOK, entryKey, getSessionOrder, orderEntries, setSessionOrder, stepSessionKey
+} from "../session-order.mjs";
+import { moveKeys } from "../lib/session-order.mjs";
 import { isOpen } from "./app-state.mjs";
 import { notifyError } from "../notify.mjs";
 
@@ -84,7 +92,10 @@ const RIGHT_HOOKS = ["collapseSidebar", "changeSidebarTab", "renderChatInput"];
 
 /** Hooks that change what the strip lists: rendered again, a burst of them once. */
 const CONTENT_HOOKS = [stageIndex.hook, cardIndex.hook, handoutIndex.hook, TAGS_HOOK, DIALOGS_HOOK, STAGE_NAMES_HOOK,
-  HANDOUT_NAMES_HOOK];
+  HANDOUT_NAMES_HOOK, SESSION_ORDER_HOOK];
+
+/** While dragging an item, the row pages at most this often when the pointer rests on a page button. */
+const DRAG_PAGE_MS = 600;
 
 /** The browsers behind the buttons below the session choice, by their action. */
 const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrowser: CardBrowser,
@@ -198,6 +209,15 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Thumbnail state at the last render: a change renders again. */
   #renderedThumbState = null;
 
+  /** @type {{row: string, key: string}|null}  The item being dragged to another place. */
+  #orderDrag = null;
+
+  /** When the row last paged while dragging. */
+  #dragPagedAt = 0;
+
+  /** @type {{row: string, key: string}|null}  The item to focus after the next render (moved with the keyboard). */
+  #focusOrder = null;
+
   /** A burst of content changes renders once. */
   #renderSoon = foundry.utils.debounce(() => {
     if ( isOpen(this) ) this.render();
@@ -226,12 +246,15 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( session !== this.#session ) this.#tab = null;
     this.#session = session;
     const names = getStageNames();
-    const stageEntries = sessionEntries(stages?.locations, getTags, session, l => names[l.key] ?? l.name);
-    const cardEntries = sessionEntries(cards?.locations, getTags, session);
+    // Each row in the session's own order; what it does not name yet follows by name.
+    const stageEntries = orderEntries(sessionEntries(stages?.locations, getTags, session, l => names[l.key] ?? l.name),
+      session, "stages");
+    const cardEntries = orderEntries(sessionEntries(cards?.locations, getTags, session), session, "cards");
     // Handouts with their name for the players, like the stages with their stage name.
     const handoutNames = getHandoutNames();
-    const handoutEntries = sessionEntries(handouts?.locations, getTags, session, l => handoutNames[l.key] || l.name);
-    const dialogList = sessionDialogs(dialogs, session);
+    const handoutEntries = orderEntries(
+      sessionEntries(handouts?.locations, getTags, session, l => handoutNames[l.key] || l.name), session, "handouts");
+    const dialogList = orderEntries(sessionDialogs(dialogs, session), session, "dialogs", d => d.id);
     const tab = sessionTab({chosen: this.#tab, dialogCount: dialogList.length});
     const tag = session ? `${SESSION_PREFIX}:${session}` : "";
     const empty = key => game.i18n.format(`STAGECRAFT.SessionStrip.${key}`, {tag});
@@ -268,7 +291,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       dialogsTab: tab === "dialogs",
       dialogs: (tab === "dialogs") ? this.#dialogItems(dialogList) : [],
       cards: (tab === "cards") ? cardEntries.map(entry => ({...entry, label: entryLabel(entry),
-        src: getTileImage(entry.path)})) : [],
+        src: getTileImage(entry.path), orderKey: entryKey(entry)})) : [],
+      moveHint: game.i18n.localize("STAGECRAFT.SessionStrip.MoveHint"),
       handoutsTab: tab === "handouts",
       handouts: (tab === "handouts") ? this.#handoutItems(handoutEntries, handouts, handoutNames) : [],
       sideEmpty: this.#sideEmpty(tab, {cards, handouts}, empty),
@@ -319,7 +343,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
         label: name ? `${name} (${file})` : file,
         tip: name ? game.i18n.format("STAGECRAFT.SessionStrip.StageShowNamed", {name, file})
           : game.i18n.format("STAGECRAFT.SessionStrip.StageShow", {file}),
-        src: getTileImage(entry.path)
+        src: getTileImage(entry.path),
+        orderKey: entryKey(entry)
       };
     });
   }
@@ -337,7 +362,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       const indexed = files.get(entry.path);
       const file = indexed ? fileStem(indexed.file, indexed.ext) : entryLabel(entry);
       const name = names[entry.key];
-      return {...entry, label: name ? `${name} (${file})` : file, src: getTileImage(entry.path)};
+      return {...entry, label: name ? `${name} (${file})` : file, src: getTileImage(entry.path),
+        orderKey: entryKey(entry)};
     });
   }
 
@@ -354,6 +380,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       const persons = dialog.cards.map(c => locations.get(c.location)?.name ?? c.location).join(", ");
       return {
         id: dialog.id,
+        orderKey: dialog.id,
         name: dialog.name,
         thumbs: cards.slice(0, DIALOG_THUMBS).map(c => ({path: c.path, src: getTileImage(c.path), hidden: c.hidden})),
         more: Math.max(0, dialog.cards.length - DIALOG_THUMBS),
@@ -433,6 +460,9 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       const move = ["ArrowRight", "ArrowLeft"].includes(event.key) && rtl ? -step : step;
       this.#chooseTab(ids[(at + move + ids.length) % ids.length], {focus: true});
     });
+    this.#bindOrder();
+    this._createContextMenu(() => this.#itemContextOptions(), ".session-strip-item[data-order-key]",
+      {fixed: true});
     loadThumbnails().then(() => requestThumbnails()).catch(err => {
       console.error(`${MODULE_ID} | Thumbnail cache could not be read:`, err);
     });
@@ -443,6 +473,183 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onRender(context, options);
     this.#mark();
     this.#markPagers();
+    // An item moved with the keyboard keeps the focus in its new place.
+    if ( this.#focusOrder ) {
+      const {row, key} = this.#focusOrder;
+      const item = this.#orderItems(row).find(li => li.dataset.orderKey === key);
+      if ( item ) {
+        this.#focusOrder = null;
+        const button = item.querySelector("button");
+        button?.focus();
+        this.#announceMove(item, button?.getAttribute("aria-label") ?? "");
+      }
+    }
+  }
+
+  /* -------------------------------------------- */
+  /*  Own order                                   */
+  /* -------------------------------------------- */
+
+  /**
+   * The items of a row in the order shown.
+   * @param {string} row
+   * @returns {HTMLElement[]}
+   */
+  #orderItems(row) {
+    const list = this.element?.querySelector(`[data-order-row="${row}"]`);
+    return list ? [...list.querySelectorAll(":scope > .session-strip-item[data-order-key]")] : [];
+  }
+
+  /** A pending announcement of a keyboard move. */
+  #announceTimer = null;
+
+  /**
+   * Say where an item moved with the keyboard now stands ("Harbor (Night): place 3 of 7"). A moment later, so the
+   * focus moving to the item is not read over it.
+   * @param {HTMLElement} item
+   * @param {string} name
+   */
+  #announceMove(item, name) {
+    const items = [...item.parentElement.children];
+    const text = game.i18n.format("STAGECRAFT.SessionStrip.Moved",
+      {name, place: items.indexOf(item) + 1, count: items.length});
+    clearTimeout(this.#announceTimer);
+    this.#announceTimer = setTimeout(() => {
+      const status = this.element?.querySelector("[data-role=order-status]");
+      if ( !status ) return;
+      status.textContent = "";
+      requestAnimationFrame(() => status.textContent = text);
+    }, 500);
+  }
+
+  /** "Sort by Name" for an item whose row has an order of its own in this session. */
+  #itemContextOptions() {
+    const rowOf = li => li.closest("[data-order-row]")?.dataset.orderRow;
+    return [{
+      label: "STAGECRAFT.SessionStrip.SortByName",
+      icon: "fa-solid fa-arrow-down-a-z",
+      visible: li => Boolean(this.#session && getSessionOrder(this.#session, rowOf(li)).length),
+      onClick: (event, li) => this.#saveOrder(rowOf(li), null)
+    }];
+  }
+
+  /**
+   * Store a row's order for the shown session (the strip renders again through the GM data hook).
+   * @param {string} row
+   * @param {string[]|null} keys  null: back to the order by name.
+   */
+  async #saveOrder(row, keys) {
+    if ( !this.#session || !row ) return;
+    try {
+      await setSessionOrder(this.#session, row, keys);
+    } catch ( err ) {
+      notifyError(err);
+    }
+  }
+
+  /**
+   * Where a dragged item would land over another one: before it in the first half, after it in the second.
+   * @param {HTMLElement} item
+   * @param {DragEvent} event
+   * @returns {{key: string, after: boolean}|null}  Null over the dragged item itself.
+   */
+  #dropPlace(item, event) {
+    if ( item.dataset.orderKey === this.#orderDrag?.key ) return null;
+    const box = item.getBoundingClientRect();
+    const rtl = getComputedStyle(item).direction === "rtl";
+    const second = event.clientX > box.left + (box.width / 2);
+    return {key: item.dataset.orderKey, after: rtl ? !second : second};
+  }
+
+  /**
+   * Show where a dragged item would land: a line before or after an item.
+   * @param {{key: string, after: boolean}|null} place
+   */
+  #markDrop(place) {
+    const marked = this.element.querySelectorAll(".session-strip-item:is(.drop-before, .drop-after)");
+    for ( const item of marked ) {
+      item.classList.remove("drop-before", "drop-after");
+    }
+    if ( !place || !this.#orderDrag ) return;
+    const item = this.#orderItems(this.#orderDrag.row).find(li => li.dataset.orderKey === place.key);
+    item?.classList.add(place.after ? "drop-after" : "drop-before");
+  }
+
+  /**
+   * Drag and drop and Alt+arrow keys of the rows, bound once (the rows are rendered again, the strip stays).
+   * Only within a row; an own data type, so Foundry's drop handlers (canvas, macro bar) take nothing of it.
+   */
+  #bindOrder() {
+    const root = this.element;
+    const itemOf = target => target.closest?.(".session-strip-item[data-order-key]") ?? null;
+    root.addEventListener("dragstart", event => {
+      const item = itemOf(event.target);
+      const row = item?.closest("[data-order-row]")?.dataset.orderRow;
+      if ( !item || !row ) return;
+      this.#orderDrag = {row, key: item.dataset.orderKey};
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("application/x-stagecraft-order", item.dataset.orderKey);
+      item.classList.add("dragging");
+      root.classList.add("ordering");
+      game.tooltip?.deactivate();
+    });
+    root.addEventListener("dragover", event => {
+      const drag = this.#orderDrag;
+      if ( !drag ) return;
+      // Resting on a page button pages the row, so places out of view can be reached.
+      const page = event.target.closest?.("[data-action=pageRow]");
+      if ( page ) {
+        const row = page.closest(".session-strip-pager")?.querySelector("[data-order-row]");
+        if ( (row?.dataset.orderRow === drag.row) && (Date.now() - this.#dragPagedAt > DRAG_PAGE_MS) ) {
+          this.#dragPagedAt = Date.now();
+          this.#pageRow(row, Number(page.dataset.direction));
+        }
+        return this.#markDrop(null);
+      }
+      const item = itemOf(event.target);
+      if ( item?.closest("[data-order-row]")?.dataset.orderRow !== drag.row ) return this.#markDrop(null);
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      this.#markDrop(this.#dropPlace(item, event));
+    });
+    root.addEventListener("drop", event => {
+      const drag = this.#orderDrag;
+      const item = itemOf(event.target);
+      if ( !drag || (item?.closest("[data-order-row]")?.dataset.orderRow !== drag.row) ) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const place = this.#dropPlace(item, event);
+      this.#markDrop(null);
+      if ( !place ) return;
+      const keys = this.#orderItems(drag.row).map(li => li.dataset.orderKey);
+      const next = moveKeys(keys, [drag.key], place.key, {after: place.after});
+      if ( next.join("\n") !== keys.join("\n") ) this.#saveOrder(drag.row, next);
+    });
+    root.addEventListener("dragend", () => {
+      this.#orderDrag = null;
+      root.classList.remove("ordering");
+      for ( const item of root.querySelectorAll(".session-strip-item.dragging") ) item.classList.remove("dragging");
+      this.#markDrop(null);
+    });
+    // Alt+← / Alt+→ on an item: one place back or forward. Not passed on, so Foundry does not pan the canvas.
+    root.addEventListener("keydown", async event => {
+      if ( !event.altKey || !["ArrowLeft", "ArrowRight"].includes(event.key) ) return;
+      const item = itemOf(event.target);
+      const row = item?.closest("[data-order-row]")?.dataset.orderRow;
+      if ( !item || !row || !this.#session ) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rtl = getComputedStyle(item).direction === "rtl";
+      const step = ((event.key === "ArrowRight") !== rtl) ? 1 : -1;
+      const keys = this.#orderItems(row).map(li => li.dataset.orderKey);
+      this.#focusOrder = {row, key: item.dataset.orderKey};
+      try {
+        if ( !await stepSessionKey(this.#session, row, keys, item.dataset.orderKey, step) ) this.#focusOrder = null;
+      } catch ( err ) {
+        this.#focusOrder = null;
+        notifyError(err);
+      }
+    });
   }
 
   /**

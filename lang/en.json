@@ -229,6 +229,7 @@
       "TransitionCurrent": "Stage transition: {transition}"
     },
     "HandoutBrowser": {
+      "FilterNoName": "Only Without Name",
       "Title": "Stagecraft – Handouts",
       "Control": "Handout Browser",
       "SearchPlaceholder": "Search… #tag /variant",
@@ -362,7 +363,8 @@
       "Created": "Created {count} preview images.",
       "SomeFailed": "{count} preview images could not be created. See the browser console for details.",
       "Failed": "Preview images could not be created: {message}",
-      "UploadFailed": "Upload to the preview image folder failed."
+      "UploadFailed": "Upload to the preview image folder failed.",
+      "Recreate": "Recreate Preview Images"
     },
     "ThumbCache": {
       "Menu": {
@@ -386,7 +388,7 @@
       "RegenerateTitle": "Recreate All Preview Images?",
       "RegenerateConfirm": "All {count} preview images will be recreated in the new subfolder {next}. The previous folder {folder} will no longer be used.",
       "ShowOrphaned": "List Orphaned ({count})",
-      "OrphanedHint": "These files belong to no image any more, e.g. because it was renamed or deleted. They can be deleted by hand.",
+      "OrphanedHint": "These files belong to no image any more, e.g. because it was renamed or deleted, or its preview image was recreated. They can be deleted by hand.",
       "ShowOldFolders": "Folders No Longer Used ({count})",
       "OldFolders": "Folders No Longer Used",
       "OldFoldersHint": "Earlier subfolders from “Recreate All”. They can be deleted by hand, including their contents.",
@@ -440,6 +442,9 @@
       }
     },
     "Filter": {
+      "Exclude": "Exclude {value}",
+      "Include": "Include {value}",
+      "Excluded": "{type}, excluded",
       "Suggestions": "Suggestions",
       "Scopes": "Search and Sort",
       "ScopesLegend": "Free Text Searches In",
@@ -454,7 +459,8 @@
         "name": "Name",
         "recent": "Recently Shown First",
         "session": "Session, Newest First",
-        "group": "Grouped By"
+        "group": "Grouped By",
+        "manual": "Manual, with a Session Filter"
       },
       "SortPrefix": "Prefix of the Groups",
       "SortGrouped": "Grouped by {prefix}",
@@ -529,6 +535,9 @@
       "Title": "Stagecraft"
     },
     "SessionStrip": {
+      "Moved": "{name}: place {place} of {count}",
+      "SortByName": "Sort by Name",
+      "MoveHint": "Drag to another place, or Alt+← / Alt+→ with the keyboard.",
       "Control": "Session Strip",
       "Label": "Session Strip",
       "Session": "Session",
@@ -698,6 +707,7 @@
       "Cancel": "Cancel"
     },
     "Stage": {
+      "FilterNoName": "Only Without Stage Name",
       "NoScene": "No stage scene is set, so stages cannot be shown yet.",
       "Setup": "Set Up",
       "Inactive": "The stage scene “{name}” is not active. A click changes its image; players see it once it is active.",
@@ -855,7 +865,9 @@
         "stage-names": "Stage Names",
         "session-log": "Session Log",
         "unknown-names": "Unknown Names",
-        "handout-names": "Handout Names"
+        "handout-names": "Handout Names",
+        "thumb-revisions": "Recreated Preview Images",
+        "session-order": "Order in the Session Strip"
       },
       "ReadOnly": "{kind} cannot be changed: the file could not be read ({reason}).",
       "Reason": {

@@ -78,6 +78,9 @@ export class HandoutBrowser extends MediaBrowser {
    */
   #ratios = null;
 
+  /** Filter menu "Only Without Name": only handouts without a name for the players. */
+  #noNameOnly = false;
+
   /** Save the formats once no new one came for a while. */
   #saveRatios = foundry.utils.debounce(() => {
     const paths = (getHandoutIndex()?.locations ?? []).flatMap(l => l.variants.flatMap(v => v.files.map(f => f.path)));
@@ -130,6 +133,23 @@ export class HandoutBrowser extends MediaBrowser {
   _browserHooks() {
     return [[HANDOUT_HOOK, () => this.#markShown()], [HANDOUT_NAMES_HOOK, () => this.render({parts: ["grid"]})],
       [HANDOUT_BROWSER_LAYOUT_HOOK, () => this.#applyLayout()]];
+  }
+
+  /** @override */
+  _viewFilters() {
+    return [{key: "noHandoutName", label: game.i18n.localize("STAGECRAFT.HandoutBrowser.FilterNoName"),
+      checked: this.#noNameOnly}];
+  }
+
+  /** @override */
+  _setViewFilter(key, checked) {
+    if ( key === "noHandoutName" ) this.#noNameOnly = checked;
+  }
+
+  /** @override */
+  _matchesTile(record) {
+    // The grid is drawn again when the names change (_browserHooks), and the filter with it.
+    return !this.#noNameOnly || !Object.hasOwn(getHandoutNames(), record.key);
   }
 
   /** @override */

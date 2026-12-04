@@ -16,7 +16,7 @@
 import { MAX_SHOWN_CARDS } from "./cards.mjs";
 import { compareNatural, normalizeWhitespace, toKey } from "./filenames.mjs";
 import { normalizeTagList } from "./tags.mjs";
-import { matchesTerms, normalizeSearchText } from "./search.mjs";
+import { matchesQuery, normalizeSearchText } from "./search.mjs";
 
 /** At most this many dialogs; far more than a campaign is expected to need. */
 export const MAX_DIALOGS = 1000;
@@ -168,8 +168,9 @@ export function resolveDialog(dialog, locations) {
 }
 
 /**
- * Whether a dialog passes the browser's filter: every tag chip must be one of its tags (variant chips concern the
- * cards only); every word of the free text must occur in its name, its tags or the names of its cards.
+ * Whether a dialog passes the browser's filter: every tag chip must be one of its tags, an excluding one none of them
+ * (variant chips concern the cards only); every word of the free text must occur in its name, its tags or the names
+ * of its cards, a word with "-" none of them.
  * @param {SavedDialog} dialog
  * @param {{terms?: string[], chips?: import("./filter.mjs").Chip[]}} filter
  * @param {(location: string) => string} cardName  Display name of a card's location.
@@ -178,10 +179,11 @@ export function resolveDialog(dialog, locations) {
 export function dialogMatchesFilter(dialog, {terms=[], chips=[]} = {}, cardName = key => key) {
   const tags = new Set(dialog.tags.map(t => t.toLocaleLowerCase("en")));
   for ( const chip of chips ) {
-    if ( (chip.type === "tag") && !tags.has(chip.value.toLocaleLowerCase("en")) ) return false;
+    if ( chip.type !== "tag" ) continue;
+    if ( tags.has(chip.value.toLocaleLowerCase("en")) === Boolean(chip.exclude) ) return false;
   }
   if ( !terms.length ) return true;
   const text = normalizeSearchText([dialog.name, ...dialog.tags, ...dialog.cards.map(c => cardName(c.location))]
     .join(" "));
-  return matchesTerms(text, terms);
+  return matchesQuery(text, terms);
 }

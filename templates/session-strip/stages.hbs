@@ -18,11 +18,12 @@
             data-direction="-1" aria-label="{{@root.prevLabel}}" data-tooltip-text="{{@root.prevLabel}}" hidden></button>
     <button type="button" class="session-strip-page icon fa-solid fa-chevron-right" data-action="pageRow"
             data-direction="1" aria-label="{{@root.nextLabel}}" data-tooltip-text="{{@root.nextLabel}}" hidden></button>
-    <ul class="session-strip-row">
+    <ul class="session-strip-row" data-order-row="stages">
       {{#each stages}}
-      <li class="session-strip-item stage">
+      <li class="session-strip-item stage" data-order-key="{{orderKey}}" draggable="true">
         <button type="button" id="{{../idPrefix}}-stage-{{@index}}" data-action="showStage" data-path="{{path}}"
-                aria-label="{{label}}" data-tooltip-text="{{tip}}">
+                aria-label="{{label}}" aria-describedby="{{@root.idPrefix}}-move-hint"
+                data-tooltip-text="{{tip}}">
           <span class="session-strip-media" data-original="{{path}}">
             {{#if src}}<img src="{{src}}" alt="" decoding="async">{{else}}<i class="fa-solid fa-image session-strip-dummy" aria-hidden="true"></i>{{/if}}
           </span>

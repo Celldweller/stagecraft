@@ -5,6 +5,10 @@
  * source, original path and thumbnail spec, so no list of thumbnails needs to be stored anywhere:
  * one listing of the folder tells which thumbnails exist.
  *
+ * A thumbnail recreated on request (an image renamed onto a path that had another image before) gets a revision, a
+ * short random text that joins the hash: a new file name, so no cache anywhere keeps showing the old picture. The
+ * revisions are GM data ("thumb-revisions", path → revision); an original without one keeps its first name.
+ *
  * No Foundry globals in here, so everything is testable with `node --test` and usable in the worker.
  */
 
@@ -21,6 +25,12 @@ export const THUMB_FORMATS = Object.freeze([
 export const MAX_GENERATION = 9999;
 
 const STEM = /^[0-9a-f]{16}-\d{1,5}$/;
+
+/** A revision: short, only letters and digits (foundry.utils.randomID gives such). */
+const REVISION = /^[0-9A-Za-z]{1,32}$/;
+
+/** Longest original path kept with a revision. */
+const MAX_PATH_LENGTH = 2048;
 const FNV_OFFSET = 0xcbf29ce484222325n;
 const FNV_PRIME = 0x100000001b3n;
 const MASK_64 = 0xffffffffffffffffn;
@@ -45,11 +55,28 @@ export function fnv1a64(text) {
  * @param {string} source   File source of the original, e.g. "data" or "forgevtt".
  * @param {string} path     Path of the original exactly as the index stores it.
  * @param {{width: number, quality: number, version: number}} [spec]
+ * @param {string} [revision]  Revision of a recreated thumbnail; none (empty) for the first one.
  * @returns {string}  e.g. "3f9a0c4e1b2d7a65-480"
  */
-export function thumbStem(source, path, spec=THUMB_SPEC) {
-  const key = [source, path, spec.width, spec.quality, spec.version].join("\n");
-  return `${fnv1a64(key)}-${spec.width}`;
+export function thumbStem(source, path, spec=THUMB_SPEC, revision="") {
+  const parts = [source, path, spec.width, spec.quality, spec.version];
+  if ( revision ) parts.push(revision);
+  return `${fnv1a64(parts.join("\n"))}-${spec.width}`;
+}
+
+/**
+ * Clean the revisions read from GM data: path → revision; anything else is dropped.
+ * @param {unknown} data
+ * @returns {Record<string, string>}  With a null prototype.
+ */
+export function sanitizeThumbRevisions(data) {
+  const result = Object.create(null);
+  if ( !data || (typeof data !== "object") || Array.isArray(data) ) return result;
+  for ( const [path, revision] of Object.entries(data) ) {
+    if ( !path || (path.length > MAX_PATH_LENGTH) ) continue;
+    if ( (typeof revision === "string") && REVISION.test(revision) ) result[path] = revision;
+  }
+  return result;
 }
 
 /**
@@ -109,12 +136,13 @@ export function thumbnailSize(width, height, maxWidth=THUMB_SPEC.width) {
  * @param {string} options.source       File source of the originals.
  * @param {string[]} options.originals  Paths of the originals that need a thumbnail.
  * @param {string[]} options.listed     Files found in the cache folder (paths or URLs).
+ * @param {Record<string, string>} [options.revisions]  Revisions of recreated thumbnails by original path.
  * @param {object} [options.spec]
  * @returns {{present: Map<string, string>, missing: string[], orphaned: string[]}}
  *   present: original path → listed thumbnail path; missing: originals without thumbnail;
  *   orphaned: listed thumbnails that belong to no original.
  */
-export function planThumbnails({source, originals, listed, spec=THUMB_SPEC}) {
+export function planThumbnails({source, originals, listed, revisions={}, spec=THUMB_SPEC}) {
   const byStem = new Map();
   for ( const file of listed ) {
     const stem = stemOfListedFile(file);
@@ -125,7 +153,7 @@ export function planThumbnails({source, originals, listed, spec=THUMB_SPEC}) {
   const missing = [];
   const used = new Set();
   for ( const path of new Set(originals) ) {
-    const stem = thumbStem(source, path, spec);
+    const stem = thumbStem(source, path, spec, Object.hasOwn(revisions, path) ? revisions[path] : "");
     const file = byStem.get(stem);
     if ( file ) {
       present.set(path, file);

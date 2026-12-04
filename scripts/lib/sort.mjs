@@ -1,6 +1,7 @@
 /**
  * Sort orders of the browsers (stage and card browser): by name, recently shown first, by session (newest first),
- * or grouped by the values of a tag prefix. Also the list "recently shown" (keys with the time they were last shown).
+ * grouped by the values of a tag prefix, or in the own order of a session (the session strip's, see
+ * session-order.mjs). Also the list "recently shown" (keys with the time they were last shown).
  *
  * No Foundry globals in here, so everything is testable with `node --test`.
  */
@@ -8,7 +9,7 @@ import { compareNatural } from "./filenames.mjs";
 import { splitTag } from "./tags.mjs";
 
 /** Sort modes, in the order the browser offers them. */
-export const SORT_MODES = Object.freeze(["name", "recent", "session", "group"]);
+export const SORT_MODES = Object.freeze(["name", "recent", "session", "group", "manual"]);
 
 /** The tag prefix of the session sort. */
 export const SESSION_PREFIX = "Session";
@@ -25,7 +26,7 @@ const MAX_PREFIX_LENGTH = 64;
 
 /**
  * @typedef {object} SortChoice
- * @property {"name"|"recent"|"session"|"group"} mode
+ * @property {"name"|"recent"|"session"|"group"|"manual"} mode
  * @property {string} prefix  Tag prefix of "group".
  */
 
@@ -143,15 +144,16 @@ export function groupPrefixes(order, tags) {
  * - "name": one section, A–Z with numbers in natural order.
  * - "recent": one section; recently shown first (newest first), the others by name.
  * - "session": one section; by the newest session tag (natural order, descending), the others by name at the end.
+ * - "manual": one section; the records with a rank first (lowest first), the others by name. Without ranks by name.
  * - "group": a section per value of the prefix (A–Z; for Session newest first), then the records without one
  *   (value null). A record with several values is in the group that comes first. Within a section by name.
  * @template {{key: string, name: string, tags: string[]}} R
  * @param {R[]} records
  * @param {unknown} sort
- * @param {{recent?: unknown}} [options]
+ * @param {{recent?: unknown, manual?: Map<string, number>|null}} [options]  manual: rank of each key ("manual").
  * @returns {{grouped: boolean, sections: {value: string|null, records: R[]}[]}}
  */
-export function sortRecords(records, sort, {recent=[]} = {}) {
+export function sortRecords(records, sort, {recent=[], manual=null} = {}) {
   const {mode, prefix} = normalizeSort(sort);
   const byName = (a, b) => compareNatural(a.name, b.name) || compareNatural(a.key, b.key);
   const list = [...records];
@@ -159,6 +161,11 @@ export function sortRecords(records, sort, {recent=[]} = {}) {
   if ( mode === "recent" ) {
     const rank = new Map(normalizeRecent(recent).map((e, i) => [e.key, i]));
     list.sort((a, b) => compareRanks(rank.get(a.key), rank.get(b.key)) || byName(a, b));
+    return {grouped: false, sections: [{value: null, records: list}]};
+  }
+
+  if ( mode === "manual" ) {
+    list.sort((a, b) => compareRanks(manual?.get(a.key), manual?.get(b.key)) || byName(a, b));
     return {grouped: false, sections: [{value: null, records: list}]};
   }
 

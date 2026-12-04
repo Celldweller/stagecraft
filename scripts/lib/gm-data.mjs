@@ -1,6 +1,6 @@
 /**
  * GM data stored as files instead of world settings (tags, recently shown, light presets, dialogs, stage names,
- * unknown names of cards):
+ * unknown names of cards, handout names, revisions of recreated preview images, own order of the session strip):
  * one JSON file per kind and world, read and written by GM browsers only, so players never load it.
  *
  * Pure logic, no Foundry globals (testable with `node --test`): the file format, the operations a change is queued
@@ -15,6 +15,8 @@ import { sanitizeDialogs } from "./dialogs.mjs";
 import { sanitizeStageNames } from "./stage.mjs";
 import { sanitizeHandoutNames } from "./handouts.mjs";
 import { sanitizeUnknownNames } from "./name-tags.mjs";
+import { sanitizeThumbRevisions } from "./thumb-key.mjs";
+import { ORDER_ROWS, sanitizeSessionOrders, setOrder } from "./session-order.mjs";
 import {
   SESSION_LOG_FOLDER, SESSION_LOG_KIND, applySessionLogOperation, compactSessionLogOperations, copySessionLog,
   emptySessionLog, isEmptySessionLog, isLogName, isSessionLogOperation, logFile, logNameOfFile, sanitizeSessionLog
@@ -28,7 +30,7 @@ export const GM_DATA_VERSION = 1;
 
 /** The kinds, one file each, in the order they are loaded. */
 export const GM_DATA_KINDS = Object.freeze(["tags", "recent", "lights", "dialogs", "stage-names", "unknown-names",
-  "handout-names"]);
+  "handout-names", "thumb-revisions", "session-order"]);
 
 /**
  * Kinds kept as many files in a folder of their own, one per name (a recording of the session log). Not loaded at
@@ -106,6 +108,16 @@ const KINDS = {
     empty: () => ({names: nullObject()}),
     sanitize: data => ({names: sanitizeHandoutNames(data?.names)}),
     isEmpty: data => !Object.keys(data.names).length
+  },
+  "thumb-revisions": {
+    empty: () => ({revisions: nullObject()}),
+    sanitize: data => ({revisions: sanitizeThumbRevisions(data?.revisions)}),
+    isEmpty: data => !Object.keys(data.revisions).length
+  },
+  "session-order": {
+    empty: () => ({orders: nullObject()}),
+    sanitize: data => ({orders: sanitizeSessionOrders(data?.orders)}),
+    isEmpty: data => !Object.keys(data.orders).length
   },
   [SESSION_LOG_KIND]: {
     empty: emptySessionLog,
@@ -329,6 +341,8 @@ export function parseFile(text, {kind, world}) {
  * - stage-names: `{op: "names", changes: {key: string|null}}`
  * - unknown-names: `{op: "unknown", changes: {key: true|null}}` (null: the name is known)
  * - handout-names: `{op: "names", changes: {key: string|null}}`
+ * - thumb-revisions: `{op: "revisions", changes: {path: string|null}}` (null: back to the first thumbnail)
+ * - session-order: `{op: "order", session: string, row: string, keys: string[]|null}` (null: back to the order by name)
  * - every kind: `{op: "replace", data}` replaces everything (restoring a backup, taking data to a new folder)
  * @typedef {object} GMDataOperation
  */
@@ -342,6 +356,8 @@ const OPERATIONS = {
   "stage-names": ["names", "replace"],
   "unknown-names": ["unknown", "replace"],
   "handout-names": ["names", "replace"],
+  "thumb-revisions": ["revisions", "replace"],
+  "session-order": ["order", "replace"],
   [SESSION_LOG_KIND]: ["logStart", "logEvents", "logStop", "replace"]
 };
 
@@ -354,7 +370,7 @@ const OPERATIONS = {
 export function isOperation(kind, op) {
   if ( !isPlainObject(op) || !OPERATIONS[kind]?.includes(op.op) ) return false;
   switch ( op.op ) {
-    case "tags": case "lights": case "names": case "unknown": return isPlainObject(op.changes);
+    case "tags": case "lights": case "names": case "unknown": case "revisions": return isPlainObject(op.changes);
     case "dismiss": return Array.isArray(op.tags);
     case "clearDismissed": return true;
     case "replace": return isPlainObject(op.data);
@@ -362,6 +378,8 @@ export function isOperation(kind, op) {
       && Number.isFinite(op.at);
     case "dialog": return (typeof op.id === "string") && !!op.id && ((op.dialog === null) || isPlainObject(op.dialog));
     case "logStart": case "logEvents": case "logStop": return isSessionLogOperation(op);
+    case "order": return (typeof op.session === "string") && ORDER_ROWS.includes(op.row)
+      && ((op.keys === null) || Array.isArray(op.keys));
     default: return false;
   }
 }
@@ -382,6 +400,8 @@ function copyData(kind, data) {
     case "dialogs": return {dialogs: [...data.dialogs]};
     case "stage-names": case "handout-names": return {names: Object.assign(nullObject(), data.names)};
     case "unknown-names": return {unknown: Object.assign(nullObject(), data.unknown)};
+    case "thumb-revisions": return {revisions: Object.assign(nullObject(), data.revisions)};
+    case "session-order": return {orders: Object.assign(nullObject(), data.orders)};
     case SESSION_LOG_KIND: return copySessionLog(data);
     default: throw new Error(`Unknown kind ${kind}`);
   }
@@ -421,8 +441,10 @@ export function applyOperations(kind, data, ops) {
         break;
       case "lights":
       case "names":
-      case "unknown": {
-        const target = {lights: next.presets, names: next.names, unknown: next.unknown}[op.op];
+      case "unknown":
+      case "revisions": {
+        const target = {lights: next.presets, names: next.names, unknown: next.unknown,
+          revisions: next.revisions}[op.op];
         for ( const [key, value] of Object.entries(op.changes) ) {
           if ( (value === null) || (value === undefined) ) delete target[key];
           else target[key] = value;
@@ -442,6 +464,9 @@ export function applyOperations(kind, data, ops) {
       case "logEvents":
       case "logStop":
         applySessionLogOperation(next, op);
+        break;
+      case "order":
+        next.orders = setOrder(next.orders, op);
         break;
     }
   }
@@ -464,6 +489,16 @@ export function compactOperations(kind, ops) {
   const valid = all;
   if ( kind === "recent" ) return valid.slice(-MAX_QUEUE_OPS);
   if ( kind === SESSION_LOG_KIND ) return compactSessionLogOperations(valid);
+  if ( kind === "session-order" ) {
+    // Only the last order of each row of each session counts.
+    const last = new Map();
+    for ( const op of valid ) {
+      const id = `${op.session.trim().toLocaleLowerCase("en")}\n${op.row}`;
+      last.delete(id);
+      last.set(id, op);
+    }
+    return [...last.values()];
+  }
   if ( kind === "dialogs" ) {
     const last = new Map();
     for ( const op of valid ) {
@@ -491,7 +526,7 @@ export function compactOperations(kind, ops) {
     if ( dismissed.length ) result.push({op: "dismiss", tags: dismissed});
     return result;
   }
-  const name = {lights: "lights", "unknown-names": "unknown"}[kind] ?? "names";
+  const name = {lights: "lights", "unknown-names": "unknown", "thumb-revisions": "revisions"}[kind] ?? "names";
   const changes = nullObject();
   for ( const op of valid ) Object.assign(changes, op.changes);
   return Object.keys(changes).length ? [{op: name, changes: {...changes}}] : [];
@@ -611,7 +646,7 @@ export function dataFromSettings(kind, settings) {
     case "dialogs": return sanitizeData(kind, {dialogs: settings.dialogs});
     case "stage-names": return sanitizeData(kind, {names: settings.stageNames});
     // New with the files: never kept in world settings.
-    case "unknown-names": case "handout-names": return emptyData(kind);
+    case "unknown-names": case "handout-names": case "thumb-revisions": case "session-order": return emptyData(kind);
     default: throw new Error(`Unknown kind ${kind}`);
   }
 }
@@ -624,7 +659,9 @@ export const SETTINGS_OF_KIND = Object.freeze({
   dialogs: ["dialogs"],
   "stage-names": ["stageNames"],
   "unknown-names": [],
-  "handout-names": []
+  "handout-names": [],
+  "thumb-revisions": [],
+  "session-order": []
 });
 
 /**

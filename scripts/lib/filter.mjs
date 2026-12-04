@@ -5,9 +5,12 @@
  * - Free text searches the enabled scopes (name, variants, tags, folders); every word must occur.
  * - A tag chip matches exactly that tag (case-insensitive): `Night` never matches `Nightlund`.
  * - A variant chip keeps locations that have that variant; the tile then shows it.
+ * - A chip can exclude instead (`exclude: true`): a tag chip then drops the locations with that tag, a variant chip
+ *   those with that variant. A leading "-" in the input makes the suggestions exclude (`-Location:Ivory`, `-#…`,
+ *   `-/…`). In the free text a word with "-" excludes (`harbor -night`).
  * - Chips and free text all apply together.
  */
-import { normalizeSearchText, queryTerms, matchesTerms } from "./search.mjs";
+import { normalizeSearchText, queryTerms, matchesQuery } from "./search.mjs";
 import { normalizeTag, splitTag } from "./tags.mjs";
 import { compareBase } from "./filenames.mjs";
 
@@ -33,6 +36,7 @@ export const MAX_SUGGESTIONS = 8;
  * @typedef {object} Chip
  * @property {"tag"|"variant"} type
  * @property {string} value  Tag as stored, or the variant label.
+ * @property {true} [exclude]  The chip drops what it names instead of keeping only that.
  */
 
 const keyOf = text => String(text).toLocaleLowerCase("en");
@@ -66,7 +70,7 @@ export function normalizeChips(value) {
     const id = chipId({type: raw.type, value: text});
     if ( seen.has(id) ) continue;
     seen.add(id);
-    chips.push({type: raw.type, value: text});
+    chips.push(raw.exclude === true ? {type: raw.type, value: text, exclude: true} : {type: raw.type, value: text});
     if ( chips.length >= 50 ) break;
   }
   return chips;
@@ -80,7 +84,7 @@ function normalizeVariantLabel(value) {
 }
 
 /**
- * Identity of a chip, case-insensitive.
+ * Identity of a chip, case-insensitive. A chip and its opposite (excluding) have the same identity.
  * @param {Chip} chip
  * @returns {string}
  */
@@ -89,16 +93,29 @@ export function chipId(chip) {
 }
 
 /**
- * What the input currently means: `#…` asks for a tag, `/…` for a variant, anything else is free text.
+ * What the input currently means for the suggestions: `#…` asks for a tag, `/…` for a variant, anything else is
+ * free text. A leading "-" (before `#`, `/` or text) asks to exclude; `query` is then the text after it.
  * @param {string} text
- * @returns {{kind: "tag"|"variant"|"text", query: string}}
+ * @returns {{kind: "tag"|"variant"|"text", query: string, exclude: boolean}}
  */
 export function parseFilterInput(text) {
   const value = String(text ?? "");
-  const trimmed = value.trimStart();
-  if ( trimmed.startsWith("#") ) return {kind: "tag", query: trimmed.slice(1).trim()};
-  if ( trimmed.startsWith("/") ) return {kind: "variant", query: trimmed.slice(1).trim()};
-  return {kind: "text", query: value.trim()};
+  let rest = value.trimStart();
+  const exclude = /^-[^\s-]/.test(rest);
+  if ( exclude ) rest = rest.slice(1);
+  if ( rest.startsWith("#") ) return {kind: "tag", query: rest.slice(1).trim(), exclude};
+  if ( rest.startsWith("/") ) return {kind: "variant", query: rest.slice(1).trim(), exclude};
+  return {kind: "text", query: rest.trim(), exclude};
+}
+
+/**
+ * The words of the free text, or none while the input asks for a tag or variant (`#…`, `/…`, also after "-"): those
+ * only suggest. A word with "-" excludes (see `matchesQuery`).
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function filterTerms(text) {
+  return (parseFilterInput(text).kind === "text") ? queryTerms(text) : [];
 }
 
 /**
@@ -124,23 +141,25 @@ export function searchTextOf(record, scopes) {
  */
 export function matchesFilter(record, {terms=[], scopes=DEFAULT_SCOPES, chips=[]} = {}) {
   for ( const chip of chips ) {
+    let has;
     if ( chip.type === "tag" ) {
       const wanted = keyOf(chip.value);
-      if ( !record.tags.some(tag => keyOf(tag) === wanted) ) return false;
+      has = record.tags.some(tag => keyOf(tag) === wanted);
     }
-    else if ( !findVariant(record, chip.value) ) return false;
+    else has = Boolean(findVariant(record, chip.value));
+    if ( has === Boolean(chip.exclude) ) return false;
   }
-  return !terms.length || matchesTerms(searchTextOf(record, scopes), terms);
+  return !terms.length || matchesQuery(searchTextOf(record, scopes), terms);
 }
 
 /**
- * The variant a tile should show under the chips: the first variant chip's, otherwise null (= base).
+ * The variant a tile should show under the chips: the first including variant chip's, otherwise null (= base).
  * @param {FilterRecord} record
  * @param {Chip[]} chips
  * @returns {{key: string, label: string, path: string}|null}
  */
 export function shownVariant(record, chips) {
-  const chip = chips.find(c => c.type === "variant");
+  const chip = chips.find(c => (c.type === "variant") && !c.exclude);
   return chip ? findVariant(record, chip.value) : null;
 }
 
@@ -175,14 +194,15 @@ export function collectFilterValues(records) {
  * Suggestions for the input: tags and variants whose text contains the query.
  * Starts-with matches first (on the whole tag or its value), then by count, then alphabetically.
  * @param {ReturnType<typeof collectFilterValues>} values
- * @param {{kind: "tag"|"variant"|"text", query: string}} input
- * @param {{chips?: Chip[], limit?: number}} [options]  Values already chosen as chips are left out.
+ * @param {{kind: "tag"|"variant"|"text", query: string, exclude?: boolean}} input
+ * @param {{chips?: Chip[], limit?: number}} [options]  Values already chosen as chips the same way (including or
+ *   excluding) are left out; a chip of the opposite way is offered, to turn it round.
  * @returns {ReturnType<typeof collectFilterValues>}
  */
-export function suggestFilters(values, {kind, query}, {chips=[], limit=MAX_SUGGESTIONS} = {}) {
+export function suggestFilters(values, {kind, query, exclude=false}, {chips=[], limit=MAX_SUGGESTIONS} = {}) {
   const q = normalizeSearchText(query);
   if ( !q && (kind === "text") ) return [];
-  const taken = new Set(chips.map(chipId));
+  const taken = new Set(chips.filter(c => Boolean(c.exclude) === exclude).map(chipId));
   const scored = [];
   for ( const value of values ) {
     if ( (kind !== "text") && (value.type !== kind) ) continue;
@@ -204,18 +224,34 @@ export function suggestFilters(values, {kind, query}, {chips=[], limit=MAX_SUGGE
  * The chip a `#…` or `/…` input stands for when confirmed with Enter: an exact match of the whole tag,
  * or of a tag's value if only one tag has that value. Null if nothing matches exactly.
  * @param {ReturnType<typeof collectFilterValues>} values
- * @param {{kind: "tag"|"variant"|"text", query: string}} input
- * @returns {Chip|null}
+ * @param {{kind: "tag"|"variant"|"text", query: string, exclude?: boolean}} input
+ * @returns {Chip|null}  Excluding if the input starts with "-".
  */
-export function exactFilter(values, {kind, query}) {
+export function exactFilter(values, {kind, query, exclude=false}) {
   if ( (kind === "text") || !query ) return null;
   const q = keyOf(query.replace(/\s+/g, " ").trim());
   const ofKind = values.filter(v => v.type === kind);
+  const chip = value => (exclude ? {type: kind, value, exclude: true} : {type: kind, value});
   const whole = ofKind.find(v => keyOf(v.value) === q);
-  if ( whole ) return {type: kind, value: whole.value};
+  if ( whole ) return chip(whole.value);
   if ( kind !== "tag" ) return null;
   const byValue = ofKind.filter(v => keyOf(splitTag(v.value).value) === q);
-  return (byValue.length === 1) ? {type: "tag", value: byValue[0].value} : null;
+  return (byValue.length === 1) ? chip(byValue[0].value) : null;
+}
+
+/**
+ * The chips after adding one: new at the end, or a chip of the same identity turned to the new one's way (including
+ * or excluding) in its place. The list passed in is not changed.
+ * @param {Chip[]} chips
+ * @param {Chip} chip
+ * @returns {Chip[]}
+ */
+export function withChip(chips, chip) {
+  const next = {type: chip.type, value: chip.value};
+  if ( chip.exclude ) next.exclude = true;
+  const index = chips.findIndex(c => chipId(c) === chipId(next));
+  if ( index === -1 ) return [...chips, next];
+  return chips.map((c, i) => ((i === index) ? {...next, value: c.value} : c));
 }
 
 /** Re-exported for the browser, so it needs only this module for filtering. */

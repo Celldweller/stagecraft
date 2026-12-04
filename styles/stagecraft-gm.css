@@ -21,6 +21,10 @@
   /* Height of the floating selection bar: one button row with its padding and border. */
   --stage-selection-bar-block-size: calc(var(--input-height) + 2 * var(--stage-gap-tight) + 2 * var(--spacer-2));
   --stage-search-min-inline-size: 18rem;
+  /* Own value, not Foundry's input background: v13 sets that only on the input itself, which is transparent here
+     (the field carries the look), and v14's on <search> barely stands out from the window. */
+  --stage-search-background: rgb(255 255 255 / 10%);
+
   --stage-tile-min-inline-size: 14rem;
   --stage-tile-gap: var(--spacer-12);
   --stage-tile-ratio: 16 / 9;
@@ -83,6 +87,12 @@
   --stage-name-custom-color: var(--stagecraft-accent);
   /* Tile button whose image is being switched to (players are still loading it). */
   --stage-busy-opacity: 0.6;
+
+  /* Light interface (or a window themed light on its own): a light field would vanish, a slight shade stands out. */
+  body.theme-light &:not(.theme-dark),
+  &.theme-light {
+    --stage-search-background: rgb(0 0 0 / 8%);
+  }
 
   .window-content {
     position: relative;
@@ -276,7 +286,7 @@
     min-inline-size: 0;
     border: 1px solid var(--input-border-color);
     border-radius: var(--stage-tile-radius);
-    background: var(--input-background-color);
+    background: var(--stage-search-background);
     box-shadow: var(--input-box-shadow);
 
     &:focus-within {
@@ -420,14 +430,14 @@
     }
   }
 
-  /* Segmented chip: icon and text, then pin and remove as separate fields with a divider each. */
+  /* Segmented chip: icon and text (a button that turns the chip round), then pin and remove as separate fields with a
+     divider each. */
   .stage-filter-chip {
     --stage-tag-color: var(--stage-tag-color-other);
     display: flex;
     align-items: stretch;
     margin: 0;
     padding: 0;
-    padding-inline-start: var(--stage-gap);
     border: var(--spacer-2) solid var(--color-border);
     border-inline-start: var(--stage-tag-marker-width) solid var(--stage-tag-color);
     border-radius: var(--stage-tile-radius);
@@ -442,16 +452,32 @@
     &[data-kind="free"] { --stage-tag-color: var(--color-text-primary); }
     &[data-kind="variant"] { --stage-tag-color: var(--color-text-primary); }
 
-    > i {
-      align-self: center;
-      margin-inline-end: var(--stage-gap-tight);
+    /* Excluding: struck through and with a minus (shape, not only colour). */
+    &.exclude .stage-filter-chip-text {
+      text-decoration: line-through;
     }
   }
 
-  .stage-filter-chip-text {
-    align-self: center;
-    padding-block: var(--spacer-2);
-    padding-inline-end: var(--stage-gap);
+  .stage-filter-chip-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--stage-gap-tight);
+    inline-size: auto;
+    block-size: auto;
+    min-block-size: 0;
+    margin: 0;
+    padding: var(--spacer-2) var(--stage-gap);
+    border: none;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    text-align: start;
+
+    &:hover {
+      background: var(--stage-tile-placeholder);
+    }
   }
 
   /* Chip fields: the pin is filled while pinned and an outline otherwise (shape, not only colour). */
@@ -672,6 +698,35 @@
   .stage-tile-tag-extra {
     order: 2;
     display: none;
+  }
+
+  /* Sort "Manual" (MediaBrowser#bindOrder): the dragged tile fades; a line in the gap before or after a tile shows
+     where it would land. */
+  .stage-browser-grid .stage-tile.dragging {
+    opacity: 0.4;
+  }
+
+  .stage-browser-grid .stage-tile:is(.drop-before, .drop-after)::before {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset-block: 0;
+    inline-size: var(--spacer-4);
+    border-radius: var(--spacer-2);
+    background: var(--color-text-primary);
+    pointer-events: none;
+
+    @media (forced-colors: active) {
+      background: Highlight;
+    }
+  }
+
+  .stage-browser-grid .stage-tile.drop-before::before {
+    inset-inline-start: calc(-0.5 * (var(--stage-tile-gap) + var(--spacer-4)));
+  }
+
+  .stage-browser-grid .stage-tile.drop-after::before {
+    inset-inline-end: calc(-0.5 * (var(--stage-tile-gap) + var(--spacer-4)));
   }
 
   .stage-tile:is(:hover, :focus-within) .stage-tile-tags {
@@ -3132,9 +3187,39 @@
     }
   }
 
-  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. */
-  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page {
+  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. While
+     an item is dragged to another place (class from SessionStrip#bindOrder), the pair shows as well: browsers do not
+     update :hover during a drag, and resting on a button pages the row. */
+  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page,
+  .ordering .session-strip-pager:has(.dragging) .session-strip-page {
     opacity: 1;
+  }
+
+  /* Own order: the dragged item fades; a line in the gap before or after an item shows where it would land. */
+  .session-strip-item.dragging {
+    opacity: 0.4;
+  }
+
+  .session-strip-item:is(.drop-before, .drop-after)::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inline-size: var(--spacer-2);
+    border-radius: var(--spacer-2);
+    background: var(--color-text-primary);
+    pointer-events: none;
+
+    @media (forced-colors: active) {
+      background: Highlight;
+    }
+  }
+
+  .session-strip-item.drop-before::before {
+    inset-inline-start: calc(-0.5 * (var(--session-strip-gap) + var(--spacer-2)));
+  }
+
+  .session-strip-item.drop-after::before {
+    inset-inline-end: calc(-0.5 * (var(--session-strip-gap) + var(--spacer-2)));
   }
 
   /* The fade: a mask band at each end where more items are (classes from SessionStrip#markPager). The keyboard focus
@@ -3168,6 +3253,7 @@
   }
 
   .session-strip-item {
+    position: relative;
     flex: none;
     margin: 0;
 

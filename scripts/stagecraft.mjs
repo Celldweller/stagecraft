@@ -48,8 +48,10 @@ import {
   retryGMData
 } from "./gm-data.mjs";
 import {
-  getThumbnailStatus, invalidateThumbnails, loadThumbnails, refreshThumbnailPlan, requestThumbnails, thumbStore
+  getThumbnailStatus, invalidateThumbnails, loadThumbnails, onThumbRevisionsChanged, refreshThumbnailPlan,
+  requestThumbnails, thumbStore
 } from "./thumbnails.mjs";
+import { SESSION_ORDER_HOOK } from "./session-order.mjs";
 import { isOpen } from "./apps/app-state.mjs";
 import { notifyError } from "./notify.mjs";
 
@@ -396,9 +398,10 @@ Hooks.once("init", () => {
       set: (path, tags) => updateTags({[path]: tags}),
       update: updateTags
     }),
-    // GM data files (tags, recently shown, light presets, dialogs, stage and handout names, unknown names): the data
-    // of a kind ("tags", "recent", "lights", "dialogs", "stage-names", "unknown-names", "handout-names"), replacing
-    // it whole, save state, save now, try again.
+    // GM data files (tags, recently shown, light presets, dialogs, stage and handout names, unknown names, revisions
+    // of recreated preview images, own order of the session strip): the data of a kind ("tags", "recent", "lights",
+    // "dialogs", "stage-names", "unknown-names", "handout-names", "thumb-revisions", "session-order"), replacing it
+    // whole, save state, save now, try again.
     gmData: Object.freeze({
       get: getGMData,
       replace: (kind, data) => changeGMData(kind, [{op: "replace", data}]),
@@ -584,6 +587,8 @@ Hooks.on(GM_DATA_HOOK, kind => {
   else if ( kind === "stage-names" ) onStageNamesChanged();
   else if ( kind === "unknown-names" ) onUnknownNamesChanged();
   else if ( kind === "handout-names" ) Hooks.callAll(HANDOUT_NAMES_HOOK);
+  else if ( kind === "thumb-revisions" ) onThumbRevisionsChanged();
+  else if ( kind === "session-order" ) Hooks.callAll(SESSION_ORDER_HOOK);
 });
 
 Hooks.once("ready", () => {
