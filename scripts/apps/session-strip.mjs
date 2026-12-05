@@ -22,8 +22,10 @@
  * the cast holds cards) and "Close handout" (only while one is shown), as in the Stagecraft controls, so the GM need
  * not switch to that group.
  *
- * Own order: an item dragged within its row moves there (a line shows where; while dragging, the page buttons show and
- * page the row when the pointer rests on them); Alt+← / Alt+→ moves the focused item a place. "Sort by Name" in an
+ * Own order: an item dragged within its row moves there (a line shows where). It lands wherever it is dropped in the
+ * row, in a gap or on the padding as well (the nearest place). Near or beyond either end of the row the row scrolls
+ * while dragging, faster the deeper the pointer is (lib/row-drag.mjs); the page buttons are hidden meanwhile.
+ * Alt+← / Alt+→ moves the focused item a place. "Sort by Name" in an
  * item's context menu takes its row back to the order by name. Kept per session and row as GM data (session-order.mjs).
  *
  * Open or closed and the chosen session are kept in the GM's browser (client settings); the strip opens again with
@@ -70,6 +72,7 @@ import {
   SESSION_ORDER_HOOK, entryKey, getSessionOrder, orderEntries, setSessionOrder, stepSessionKey
 } from "../session-order.mjs";
 import { moveKeys } from "../lib/session-order.mjs";
+import { edgeScrollSpeed, rowDropPlace } from "../lib/row-drag.mjs";
 import { toV13ContextEntries } from "../lib/context-menu.mjs";
 import { isOpen } from "./app-state.mjs";
 import { notifyError } from "../notify.mjs";
@@ -94,9 +97,6 @@ const RIGHT_HOOKS = ["collapseSidebar", "changeSidebarTab", "renderChatInput"];
 /** Hooks that change what the strip lists: rendered again, a burst of them once. */
 const CONTENT_HOOKS = [stageIndex.hook, cardIndex.hook, handoutIndex.hook, TAGS_HOOK, DIALOGS_HOOK, STAGE_NAMES_HOOK,
   HANDOUT_NAMES_HOOK, SESSION_ORDER_HOOK];
-
-/** While dragging an item, the row pages at most this often when the pointer rests on a page button. */
-const DRAG_PAGE_MS = 600;
 
 /** The browsers behind the buttons below the session choice, by their action. */
 const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrowser: CardBrowser,
@@ -210,11 +210,16 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Thumbnail state at the last render: a change renders again. */
   #renderedThumbState = null;
 
-  /** @type {{row: string, key: string}|null}  The item being dragged to another place. */
+  /** @type {{row: string, key: string, size: number}|null}  The item being dragged to another place, and its width. */
   #orderDrag = null;
 
-  /** When the row last paged while dragging. */
-  #dragPagedAt = 0;
+  /** @type {{x: number, y: number}|null}  Where the pointer was at the last dragover anywhere on the page. */
+  #dragPoint = null;
+
+  /** The frame of the scroll loop while dragging, its last time, and the part of a pixel not scrolled yet. */
+  #dragFrame = null;
+  #dragFrameAt = null;
+  #dragCarry = 0;
 
   /** @type {{row: string, key: string}|null}  The item to focus after the next render (moved with the keyboard). */
   #focusOrder = null;
@@ -247,14 +252,12 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( session !== this.#session ) this.#tab = null;
     this.#session = session;
     const names = getStageNames();
-    // Each row in the session's own order; what it does not name yet follows by name.
-    const stageEntries = orderEntries(sessionEntries(stages?.locations, getTags, session, l => names[l.key] ?? l.name),
-      session, "stages");
+    // Each row in the session's own order; what it does not name yet follows by name. By the name from the file, as in
+    // the browsers, also where a stage or a handout has a name for the players (shown in its label and tooltip).
+    const stageEntries = orderEntries(sessionEntries(stages?.locations, getTags, session), session, "stages");
     const cardEntries = orderEntries(sessionEntries(cards?.locations, getTags, session), session, "cards");
-    // Handouts with their name for the players, like the stages with their stage name.
     const handoutNames = getHandoutNames();
-    const handoutEntries = orderEntries(
-      sessionEntries(handouts?.locations, getTags, session, l => handoutNames[l.key] || l.name), session, "handouts");
+    const handoutEntries = orderEntries(sessionEntries(handouts?.locations, getTags, session), session, "handouts");
     const dialogList = orderEntries(sessionDialogs(dialogs, session), session, "dialogs", d => d.id);
     const tab = sessionTab({chosen: this.#tab, dialogCount: dialogList.length});
     const tag = session ? `${SESSION_PREFIX}:${session}` : "";
@@ -550,17 +553,76 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /**
-   * Where a dragged item would land over another one: before it in the first half, after it in the second.
-   * @param {HTMLElement} item
-   * @param {DragEvent} event
-   * @returns {{key: string, after: boolean}|null}  Null over the dragged item itself.
+   * Where the dragged item would land in its row with the pointer at x: before the first item whose middle the pointer
+   * has not reached (lib/row-drag.mjs), so anywhere in the row counts, gaps and padding included.
+   * @param {string} row
+   * @param {number} x
+   * @returns {{key: string, after: boolean}|null}  Null where the item would stay where it is.
    */
-  #dropPlace(item, event) {
-    if ( item.dataset.orderKey === this.#orderDrag?.key ) return null;
-    const box = item.getBoundingClientRect();
-    const rtl = getComputedStyle(item).direction === "rtl";
-    const second = event.clientX > box.left + (box.width / 2);
-    return {key: item.dataset.orderKey, after: rtl ? !second : second};
+  #placeAt(row, x) {
+    const drag = this.#orderDrag;
+    const items = this.#orderItems(row);
+    if ( !drag || !items.length ) return null;
+    const rtl = getComputedStyle(items[0]).direction === "rtl";
+    const place = rowDropPlace(items.map(li => {
+      const box = li.getBoundingClientRect();
+      return {key: li.dataset.orderKey, start: box.left, end: box.right};
+    }), x, {rtl});
+    if ( !place ) return null;
+    const keys = items.map(li => li.dataset.orderKey);
+    const next = moveKeys(keys, [drag.key], place.key, {after: place.after});
+    return (next.join("\n") === keys.join("\n")) ? null : place;
+  }
+
+  /**
+   * The row of the dragged item under an event's target: the row itself, its items, gaps and padding (its pager), but
+   * not another row.
+   * @param {EventTarget} target
+   * @returns {HTMLElement|null}
+   */
+  #dragRowAt(target) {
+    const list = target.closest?.(".session-strip-pager")?.querySelector("[data-order-row]");
+    return (list && (list.dataset.orderRow === this.#orderDrag?.row)) ? list : null;
+  }
+
+  /** Remember the pointer during a drag, wherever it is (the row also scrolls with the pointer beyond its ends). */
+  #trackDrag = event => {
+    this.#dragPoint = {x: event.clientX, y: event.clientY};
+  };
+
+  /**
+   * One frame of the scroll while dragging: the row scrolls as fast as the pointer's place in an edge zone says, by
+   * frame time; the line moves with the items under the pointer, which has not moved.
+   * @param {number} time
+   */
+  #dragStep = time => {
+    const drag = this.#orderDrag;
+    if ( !drag || !this.element?.isConnected ) return this.#stopDragScroll();
+    const elapsed = Math.min((time - (this.#dragFrameAt ?? time)) / 1000, 0.1);
+    this.#dragFrameAt = time;
+    const list = this.element?.querySelector(`[data-order-row="${drag.row}"]`);
+    const point = this.#dragPoint;
+    if ( list && point && (elapsed > 0) ) {
+      const box = list.getBoundingClientRect();
+      const distance = (edgeScrollSpeed(box, point, drag.size) * elapsed) + this.#dragCarry;
+      const whole = Math.trunc(distance);
+      this.#dragCarry = distance - whole;
+      if ( whole ) {
+        const before = list.scrollLeft;
+        list.scrollLeft += whole;
+        if ( list.scrollLeft === before ) this.#dragCarry = 0;
+        else if ( (point.x >= box.left) && (point.x <= box.right) ) this.#markDrop(this.#placeAt(drag.row, point.x));
+      }
+    }
+    this.#dragFrame = requestAnimationFrame(this.#dragStep);
+  };
+
+  /** End the scroll loop of a drag. */
+  #stopDragScroll() {
+    if ( this.#dragFrame ) cancelAnimationFrame(this.#dragFrame);
+    this.#dragFrame = this.#dragFrameAt = this.#dragPoint = null;
+    this.#dragCarry = 0;
+    document.removeEventListener("dragover", this.#trackDrag, true);
   }
 
   /**
@@ -588,7 +650,10 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
       const item = itemOf(event.target);
       const row = item?.closest("[data-order-row]")?.dataset.orderRow;
       if ( !item || !row ) return;
-      this.#orderDrag = {row, key: item.dataset.orderKey};
+      this.#orderDrag = {row, key: item.dataset.orderKey, size: item.getBoundingClientRect().width};
+      this.#stopDragScroll();
+      document.addEventListener("dragover", this.#trackDrag, true);
+      this.#dragFrame = requestAnimationFrame(this.#dragStep);
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("application/x-stagecraft-order", item.dataset.orderKey);
       item.classList.add("dragging");
@@ -598,29 +663,17 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     root.addEventListener("dragover", event => {
       const drag = this.#orderDrag;
       if ( !drag ) return;
-      // Resting on a page button pages the row, so places out of view can be reached.
-      const page = event.target.closest?.("[data-action=pageRow]");
-      if ( page ) {
-        const row = page.closest(".session-strip-pager")?.querySelector("[data-order-row]");
-        if ( (row?.dataset.orderRow === drag.row) && (Date.now() - this.#dragPagedAt > DRAG_PAGE_MS) ) {
-          this.#dragPagedAt = Date.now();
-          this.#pageRow(row, Number(page.dataset.direction));
-        }
-        return this.#markDrop(null);
-      }
-      const item = itemOf(event.target);
-      if ( item?.closest("[data-order-row]")?.dataset.orderRow !== drag.row ) return this.#markDrop(null);
+      if ( !this.#dragRowAt(event.target) ) return this.#markDrop(null);
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      this.#markDrop(this.#dropPlace(item, event));
+      this.#markDrop(this.#placeAt(drag.row, event.clientX));
     });
     root.addEventListener("drop", event => {
       const drag = this.#orderDrag;
-      const item = itemOf(event.target);
-      if ( !drag || (item?.closest("[data-order-row]")?.dataset.orderRow !== drag.row) ) return;
+      if ( !drag || !this.#dragRowAt(event.target) ) return;
       event.preventDefault();
       event.stopPropagation();
-      const place = this.#dropPlace(item, event);
+      const place = this.#placeAt(drag.row, event.clientX);
       this.#markDrop(null);
       if ( !place ) return;
       const keys = this.#orderItems(drag.row).map(li => li.dataset.orderKey);
@@ -629,6 +682,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     });
     root.addEventListener("dragend", () => {
       this.#orderDrag = null;
+      this.#stopDragScroll();
       root.classList.remove("ordering");
       for ( const item of root.querySelectorAll(".session-strip-item.dragging") ) item.classList.remove("dragging");
       this.#markDrop(null);
@@ -683,6 +737,8 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   _onClose(options) {
     super._onClose(options);
     SessionStrip.markHotbar(false);
+    this.#orderDrag = null;
+    this.#stopDragScroll();
     for ( const [hook, id] of this.#hookIds ) Hooks.off(hook, id);
     this.#hookIds = [];
     this.#resizeObserver?.disconnect();
