@@ -3549,12 +3549,16 @@
     }
   }
 
-  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. While
-     an item is dragged to another place (class from SessionStrip#bindOrder), the pair shows as well: browsers do not
-     update :hover during a drag, and resting on a button pages the row. */
-  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page,
-  .ordering .session-strip-pager:has(.dragging) .session-strip-page {
+  /* Keyboard focus only: a button clicked with the mouse keeps its focus, and the pair would stay over the row. */
+  .session-strip-pager:is(:hover, :has(:focus-visible)) .session-strip-page {
     opacity: 1;
+  }
+
+  /* While an item is dragged to another place (class from SessionStrip#bindOrder) the row scrolls at its ends by
+     itself; the pair would cover the end zone, and browsers do not update :hover during a drag. */
+  &.ordering .session-strip-pager .session-strip-page {
+    visibility: hidden;
+    opacity: 0;
   }
 
   /* Own order: the dragged item fades; a line in the gap before or after an item shows where it would land. */
