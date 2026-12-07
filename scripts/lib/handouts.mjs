@@ -16,6 +16,8 @@
  * No Foundry globals, testable with `node --test`.
  */
 
+import { serverMoment } from "./player-timing.mjs";
+
 /** Size of a shown handout: the free area between Foundry's UI, or the whole window above the UI. */
 export const HANDOUT_SIZES = Object.freeze(["free", "full"]);
 export const DEFAULT_HANDOUT_SIZE = "free";
@@ -82,6 +84,7 @@ export const FRAME_SIDES = Object.freeze(["top", "right", "bottom", "left"]);
  * @property {boolean} frame  Whether it gets the handout frame.
  * @property {string} label   Its name for the players; empty for none.
  * @property {HandoutView|null} view  The section everyone sees; null for the whole handout.
+ * @property {number} [at]  When the GM stored it, in Foundry's server time (players measure their load times).
  */
 
 /**
@@ -103,9 +106,12 @@ function validString(value) {
  */
 export function sanitizeShownHandout(value) {
   if ( (value === null) || (typeof value !== "object") || Array.isArray(value) ) return null;
-  const {key, path, frame, label, view} = /** @type {Record<string, unknown>} */ (value);
+  const {key, path, frame, label, view, at} = /** @type {Record<string, unknown>} */ (value);
   if ( !validString(key) || !validString(path) ) return null;
-  return {key, path, frame: frame !== false, label: normalizeHandoutLabel(label), view: sanitizeHandoutView(view)};
+  const state = {key, path, frame: frame !== false, label: normalizeHandoutLabel(label), view: sanitizeHandoutView(view)};
+  const moment = serverMoment(at);
+  if ( moment ) state.at = moment;
+  return state;
 }
 
 /**

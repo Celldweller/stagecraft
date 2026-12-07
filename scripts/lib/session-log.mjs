@@ -8,7 +8,12 @@
  *
  * Pure logic, no Foundry globals (testable with `node --test`): names, the recording state, the data and its
  * operations, the events of a change, the summary and the Markdown export.
+ *
+ * Besides what the players see, a recording holds the players' load times as events `timing`
+ * (lib/player-timing.mjs); they are no part of the view and have a section of their own in the export.
  */
+import { limitTimingEvents, sanitizeTiming, timingSummary } from "./player-timing.mjs";
+
 
 /** Kind of the GM data files that hold recordings. */
 export const SESSION_LOG_KIND = "session-log";
@@ -187,7 +192,8 @@ export function recordingOnStart(state, now) {
  * @property {string|null} startedAt   ISO time of the first start.
  * @property {string|null} session     The session chosen at the first start (value of a tag "Session:…").
  * @property {{start: string, end: string|null}[]} segments  From each start to its stop; the last may be open.
- * @property {object[]} events         `{at, type, [type]: value}`, type one of VIEW_PARTS.
+ * @property {object[]} events         `{at, type, [type]: value}`, type one of VIEW_PARTS or "timing" (a player's
+ *   load time, lib/player-timing.mjs).
  */
 
 /** @returns {SessionLogData} */
@@ -235,7 +241,12 @@ const SANITIZE_PART = {scene: sanitizeScene, stage: sanitizeStage, cards: saniti
  * @returns {object|null}
  */
 export function sanitizeEvent(event) {
-  if ( !isPlainObject(event) || !isTime(event.at) || !VIEW_PARTS.includes(event.type) ) return null;
+  if ( !isPlainObject(event) || !isTime(event.at) ) return null;
+  if ( event.type === "timing" ) {
+    const timing = sanitizeTiming(event.timing);
+    return timing ? {at: event.at, type: "timing", timing} : null;
+  }
+  if ( !VIEW_PARTS.includes(event.type) ) return null;
   return {at: event.at, type: event.type, [event.type]: SANITIZE_PART[event.type](event[event.type])};
 }
 
@@ -249,8 +260,8 @@ export function sanitizeSessionLog(data) {
   const segments = (Array.isArray(source.segments) ? source.segments : [])
     .filter(s => isPlainObject(s) && isTime(s.start))
     .map(s => ({start: s.start, end: isTime(s.end) ? s.end : null}));
-  const events = (Array.isArray(source.events) ? source.events : []).map(sanitizeEvent).filter(Boolean)
-    .slice(-MAX_LOG_EVENTS);
+  const events = limitTimingEvents((Array.isArray(source.events) ? source.events : []).map(sanitizeEvent)
+    .filter(Boolean)).slice(-MAX_LOG_EVENTS);
   return {startedAt: isTime(source.startedAt) ? source.startedAt : (segments[0]?.start ?? null),
     session: text(source.session), segments, events};
 }
@@ -303,6 +314,7 @@ export function applySessionLogOperation(data, op) {
       break;
     case "logEvents":
       data.events.push(...op.events.map(sanitizeEvent).filter(Boolean));
+      data.events = limitTimingEvents(data.events);
       if ( data.events.length > MAX_LOG_EVENTS ) data.events.splice(0, data.events.length - MAX_LOG_EVENTS);
       break;
     case "logStop":
@@ -367,13 +379,18 @@ export function viewEvents(previous, current, at) {
  * The view at the end of a recording, from its events; a part without an event stays undefined, so the next view
  * writes it.
  * @param {SessionLogData} data
- * @returns {Partial<SessionView>|null}  Null without events.
+ * @returns {Partial<SessionView>|null}  Null without events of the view (load times do not count).
  */
 export function lastView(data) {
   if ( !data.events.length ) return null;
   const view = {scene: undefined, stage: undefined, cards: undefined, handout: undefined};
-  for ( const event of data.events ) view[event.type] = event[event.type];
-  return view;
+  let seen = false;
+  for ( const event of data.events ) {
+    if ( !VIEW_PARTS.includes(event.type) ) continue;
+    view[event.type] = event[event.type];
+    seen = true;
+  }
+  return seen ? view : null;
 }
 
 /* -------------------------------------------- */
@@ -386,7 +403,7 @@ export function lastView(data) {
  * @property {string|null} endedAt   End of the last segment, or the last event while it is open.
  * @property {boolean} open          The last segment has no end (running, or not stopped yet).
  * @property {number} duration       Recorded milliseconds: the segments, an open one up to its last event.
- * @property {number} events
+ * @property {number} events         What the players saw (the load times not counted).
  * @property {string|null} session
  */
 
@@ -404,27 +421,36 @@ export function logSummary(data) {
   });
   const last = data.segments.at(-1);
   return {startedAt: data.startedAt, endedAt: last?.end ?? lastEvent ?? last?.start ?? null, open: last?.end === null,
-    duration, events: data.events.length, session: data.session};
+    duration, events: data.events.filter(e => e.type !== "timing").length, session: data.session};
 }
 
 /** Characters with a meaning in Markdown, escaped in names. */
 const MARKDOWN_SPECIAL = /[\\`*_[\]<>#|]/g;
 
 /**
+ * A name for the export: Markdown characters escaped, line breaks and other control characters as spaces (they
+ * would break a line of the timeline or a table row).
  * @param {string} value
  * @returns {string}
  */
 export function escapeMarkdown(value) {
-  return String(value).replace(MARKDOWN_SPECIAL, char => `\\${char}`);
+  return String(value).replace(/[\u0000-\u001f\u007f]+/g, " ").replace(MARKDOWN_SPECIAL, char => `\\${char}`);
 }
 
 /**
  * @typedef {object} MarkdownTexts  Localized texts and formats of the export.
  * @property {(key: string, data?: object) => string} t  Texts: Title, TitleSession, Recorded, Scene, Stage, Cards,
- *   Dialog, NoCards, NoStage, Anonymous, Speaking, Paused, Resumed, Ended, Handout, HandoutClosed.
+ *   Dialog, NoCards, NoStage, Anonymous, Speaking, Paused, Resumed, Ended, Handout, HandoutClosed; for the load
+ *   times TimingTitle, TimingIntro, TimingHidden, TimingPlayer, TimingKind, TimingCount, TimingMedian, TimingMax,
+ *   TimingSlow, TimingCached, TimingCacheUnknown, KindStage, KindCard, KindHandout, SlowestTitle, TimingTime,
+ *   TimingImage, TimingTotal, TimingNetwork, TimingWait, TimingLoad, JoinTitle, JoinCanvas, JoinReady,
+ *   TimingBackground.
  * @property {(iso: string) => string} time   Time of day, e.g. "20:14".
  * @property {(iso: string) => string} date   Date, e.g. "28.11.2026".
  * @property {(ms: number) => string} duration
+ * @property {(iso: string) => string} [clock]     Time of day with seconds, e.g. "20:14:05"; default `time`.
+ * @property {(ms: number) => string} [seconds]    A load time, e.g. "0,6 s".
+ * @property {(share: number) => string} [percent] A share of 0–1, e.g. "40 %".
  */
 
 /** A card in the export: name, variant, whether it was anonymous and whether it speaks. */
@@ -461,14 +487,60 @@ function eventText(event, t) {
   return "";
 }
 
+/** A row of a Markdown table. */
+const tableRow = cells => `| ${cells.join(" | ")} |`;
+
+/**
+ * The section with the players' load times: a table per player and kind, the slowest measurements, the joins.
+ * @param {import("./player-timing.mjs").TimingSummary} summary
+ * @param {Required<MarkdownTexts>} texts
+ * @returns {string[]}
+ */
+function timingLines(summary, {t, time, clock, seconds, percent}) {
+  const kind = k => t(`Kind${k.charAt(0).toUpperCase()}${k.slice(1)}`);
+  const sec = ms => ((ms === null) || (ms === undefined)) ? "–" : seconds(ms);
+  const lines = ["", `## ${t("TimingTitle")}`, ""];
+  lines.push([t("TimingIntro"), summary.hidden ? t("TimingHidden", {count: summary.hidden}) : null]
+    .filter(Boolean).join(" "));
+  if ( summary.rows.length ) {
+    lines.push("", tableRow([t("TimingPlayer"), t("TimingKind"), t("TimingCount"), t("TimingMedian"), t("TimingMax"),
+      t("TimingSlow"), t("TimingCached")]), "|---|---|---:|---:|---:|---:|---:|");
+    for ( const row of summary.rows ) {
+      lines.push(tableRow([escapeMarkdown(row.user), kind(row.kind), String(row.count), sec(row.median),
+        sec(row.max), String(row.slow), (row.cached === null) ? "–" : percent(row.cached)]));
+    }
+    if ( summary.rows.some(row => row.cached === null) ) lines.push("", t("TimingCacheUnknown"));
+  }
+  if ( summary.slowest.length ) {
+    lines.push("", `### ${t("SlowestTitle", {count: summary.slowest.length})}`, "",
+      tableRow([t("TimingTime"), t("TimingPlayer"), t("TimingKind"), t("TimingImage"), t("TimingTotal"),
+        t("TimingNetwork"), t("TimingWait"), t("TimingLoad")]), "|---|---|---|---|---:|---:|---:|---:|");
+    for ( const item of summary.slowest ) {
+      lines.push(tableRow([clock(item.at), escapeMarkdown(item.user), kind(item.kind), escapeMarkdown(item.name),
+        sec(item.total), sec(item.network), item.wait ? sec(item.wait) : "–", sec(item.load)]));
+    }
+  }
+  if ( summary.joins.length ) {
+    lines.push("", `### ${t("JoinTitle")}`, "", tableRow([t("TimingPlayer"), t("TimingTime"), t("JoinCanvas"),
+      t("JoinReady")]), "|---|---|---:|---:|");
+    for ( const join of summary.joins ) {
+      const user = escapeMarkdown(join.user) + (join.hidden ? ` (${t("TimingBackground")})` : "");
+      lines.push(tableRow([user, time(join.at), sec(join.canvas), sec(join.ready)]));
+    }
+  }
+  return lines;
+}
+
 /**
  * The recording as Markdown: a heading with session and date, when it was recorded, and a list of what the players
- * saw, one line per event with its time; pauses between segments as lines of their own.
+ * saw, one line per event with its time; pauses between segments as lines of their own. Below, if the recording has
+ * any, the players' load times.
  * @param {SessionLogData} data
  * @param {MarkdownTexts} texts
  * @returns {string}
  */
-export function logMarkdown(data, {t, time, date, duration}) {
+export function logMarkdown(data, {t, time, date, duration, clock=time, seconds=ms => `${(ms / 1000).toFixed(1)} s`,
+  percent=share => `${Math.round(share * 100)} %`}) {
   const summary = logSummary(data);
   const start = summary.startedAt;
   const day = start ? date(start) : "";
@@ -488,10 +560,13 @@ export function logMarkdown(data, {t, time, date, duration}) {
   });
   const items = [
     ...marks,
-    ...data.events.map(event => ({at: event.at, order: 2, text: eventText(event, t)}))
+    ...data.events.filter(event => VIEW_PARTS.includes(event.type))
+      .map(event => ({at: event.at, order: 2, text: eventText(event, t)}))
   ].map((item, i) => ({...item, i}));
   items.sort((a, b) => (Date.parse(a.at) - Date.parse(b.at)) || (a.order - b.order) || (a.i - b.i));
   for ( const item of items ) lines.push(`- ${time(item.at)} · ${item.text}`);
+  const timings = timingSummary(data.events);
+  if ( timings ) lines.push(...timingLines(timings, {t, time, clock, seconds, percent}));
   return `${lines.join("\n")}\n`;
 }
 

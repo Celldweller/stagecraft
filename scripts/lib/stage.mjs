@@ -6,6 +6,8 @@
  * 2. Once all answered (or after a timeout) the GM writes the image and its size to the scene in one update.
  */
 
+import { serverMoment } from "./player-timing.mjs";
+
 /** Socket event of this module (needs `"socket": true` in module.json). */
 export const SOCKET_EVENT = "module.stagecraft";
 
@@ -22,7 +24,7 @@ const MAX_SRC_LENGTH = 2048;
 const ID_PATTERN = /^[A-Za-z0-9]{1,32}$/;
 
 /**
- * @typedef {{type: "preload", id: string, src: string}} PreloadMessage
+ * @typedef {{type: "preload", id: string, src: string, at?: number}} PreloadMessage  `at`: the GM's server time.
  * @typedef {{type: "preloaded", id: string, ok: boolean}} PreloadedMessage
  * @typedef {PreloadMessage|PreloadedMessage} StageMessage
  */
@@ -41,7 +43,8 @@ export function validateStageMessage(data) {
     const src = /** @type {Record<string, unknown>} */ (data).src;
     if ( (typeof src !== "string") || !src.trim() || (src.length > MAX_SRC_LENGTH) ) return null;
     if ( /^\s*(javascript|data|vbscript):/i.test(src) ) return null;
-    return {type, id, src};
+    const at = serverMoment(/** @type {Record<string, unknown>} */ (data).at);
+    return at ? {type, id, src, at} : {type, id, src};
   }
   if ( type === "preloaded" ) {
     const ok = /** @type {Record<string, unknown>} */ (data).ok;
