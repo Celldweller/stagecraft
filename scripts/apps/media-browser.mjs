@@ -44,6 +44,7 @@ import {
 } from "../thumbnails.mjs";
 import { retryFailedImages } from "./image-retry.mjs";
 import { notifyError } from "../notify.mjs";
+import { PLAYER_VIEW_HOOK, isPlayerView } from "../view-lock.mjs";
 import { SESSION_ORDER_HOOK, moveSessionLocation, sessionLocationRanks } from "../session-order.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -367,7 +368,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       headerActions: this._headerActions(),
       viewFilters: this._viewFilters(),
       headerToggles: this._headerToggles().map(t => ({...t, checked: Boolean(getSetting(t.setting)),
-        tooltip: this.#toggleTooltip(t)})),
+        playersOnly: this.#togglePlayersOnly(t), tooltip: this.#toggleTooltip(t)})),
       showSelection: this.#selecting || (this.#selected.size > 0),
       query: this.#query,
       truncated: index?.truncated ?? false,
@@ -449,6 +450,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       [TAGS_HOOK, () => this.render({parts: this._tagParts()})],
       [PINNED_HOOK, () => this.render({parts: ["filters"]})],
       [`${MODULE_ID}.collapseSidebarUpdated`, () => this.#markHeaderToggles()],
+      [PLAYER_VIEW_HOOK, () => this.#markHeaderToggles()],
       [GM_DATA_STATE_HOOK, state => this.#markSaveState(state)],
       [RECORDING_HOOK, () => this.#markRecording()],
       [SESSION_LOG_SETTING_HOOK, () => this.#markRecording()],
@@ -1686,8 +1688,10 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * On/off switches of the header for world settings of this browser (Boolean), shown as icon buttons.
-   * @returns {{setting: string, icon: string, label: string, hint: string}[]}  `setting` is a key of SETTINGS;
-   *   `label` and `hint` are localization keys.
+   * @returns {{setting: string, icon: string, label: string, hint: string, playerView?: boolean}[]}  `setting` is a
+   *   key of SETTINGS; `label` and `hint` are localization keys. `playerView`: the setting acts for the GM only in the
+   *   player view; while it is on and the GM is not in the player view, the switch shows that it acts for the players
+   *   only (outlined instead of filled, its own tooltip).
    * @protected
    */
   _headerToggles() {
@@ -1699,8 +1703,18 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
    * @param {{setting: string, label: string, hint: string}} toggle
    */
   #toggleTooltip(toggle) {
-    return game.i18n.format(getSetting(toggle.setting) ? "STAGECRAFT.Browser.ToggleOn" : "STAGECRAFT.Browser.ToggleOff",
+    const key = !getSetting(toggle.setting) ? "ToggleOff" : this.#togglePlayersOnly(toggle) ? "ToggleOnPlayersOnly" : "ToggleOn";
+    return game.i18n.format(`STAGECRAFT.Browser.${key}`,
       {label: game.i18n.localize(toggle.label), hint: game.i18n.localize(toggle.hint)});
+  }
+
+  /**
+   * Whether a header switch is on but acts for the players only: it applies to the GM only in the player view, and
+   * the GM is not in it.
+   * @param {{setting: string, playerView?: boolean}} toggle
+   */
+  #togglePlayersOnly(toggle) {
+    return Boolean(toggle.playerView && getSetting(toggle.setting) && !isPlayerView());
   }
 
   /** Set the header switches to their settings (changed elsewhere, e.g. in the other browser or by another GM). */
@@ -1711,6 +1725,7 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       const button = this.element.querySelector(`[data-action=toggleHeaderSetting][data-setting="${toggle.setting}"]`);
       if ( !button ) continue;
       button.setAttribute("aria-pressed", String(Boolean(getSetting(toggle.setting))));
+      button.toggleAttribute("data-players-only", this.#togglePlayersOnly(toggle));
       button.dataset.tooltipText = this.#toggleTooltip(toggle);
     }
   }

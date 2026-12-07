@@ -128,9 +128,11 @@
     </div>
     {{/if}}
     {{#each headerToggles}}
-    {{!-- A world setting of this browser as an on/off switch; the label stays, the state is aria-pressed. --}}
+    {{!-- A world setting of this browser as an on/off switch; the label stays, the state is aria-pressed.
+          data-players-only: on, but not for the GM outside the player view (outlined). --}}
     <button type="button" class="icon {{icon}} stage-browser-toggle" data-action="toggleHeaderSetting"
             data-setting="{{setting}}" aria-pressed="{{#if checked}}true{{else}}false{{/if}}"
+            {{#if playersOnly}}data-players-only{{/if}}
             aria-label="{{localize label}}" data-tooltip-text="{{tooltip}}"></button>
     {{/each}}
     {{!-- The label names the action and changes with the mode (no aria-pressed, whose label must stay fixed).

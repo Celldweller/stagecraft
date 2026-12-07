@@ -222,7 +222,7 @@ export class StageBrowser extends MediaBrowser {
   /** @override */
   _headerToggles() {
     return [{setting: "collapseSidebarOnStage", icon: "fa-solid fa-sidebar-flip", label: "STAGECRAFT.Sidebar.Collapse",
-      hint: "STAGECRAFT.Sidebar.CollapseOnStageHint"}];
+      hint: "STAGECRAFT.Sidebar.CollapseOnStageHint", playerView: true}];
   }
 
   /** @override */

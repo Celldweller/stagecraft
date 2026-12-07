@@ -667,7 +667,7 @@ export class CardBrowser extends MediaBrowser {
   /** @override */
   _headerToggles() {
     return [{setting: "collapseSidebarOnCards", icon: "fa-solid fa-sidebar-flip", label: "STAGECRAFT.Sidebar.Collapse",
-      hint: "STAGECRAFT.Sidebar.CollapseOnCardsHint"}];
+      hint: "STAGECRAFT.Sidebar.CollapseOnCardsHint", playerView: true}];
   }
 
   /** @override */
