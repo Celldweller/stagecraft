@@ -15,6 +15,18 @@ const { ApplicationV2, DialogV2, HandlebarsApplicationMixin } = foundry.applicat
 /** @param {string} iso */
 const time = iso => new Date(iso).toLocaleTimeString(game.i18n.lang, {hour: "2-digit", minute: "2-digit"});
 
+/** @param {string} iso  Time of day with seconds, for the slowest load times. */
+const clock = iso => new Date(iso).toLocaleTimeString(game.i18n.lang, {hour: "2-digit", minute: "2-digit",
+  second: "2-digit"});
+
+/** @param {number} ms  A load time in seconds with one decimal, "0,6 s". */
+const seconds = ms => `${new Intl.NumberFormat(game.i18n.lang, {minimumFractionDigits: 1, maximumFractionDigits: 1})
+  .format(ms / 1000)} s`;
+
+/** @param {number} share  0–1 as a whole percentage. */
+const percent = share => new Intl.NumberFormat(game.i18n.lang, {style: "percent", maximumFractionDigits: 0})
+  .format(share);
+
 /** @param {string} iso */
 const date = iso => new Date(iso).toLocaleDateString(game.i18n.lang, {year: "numeric", month: "2-digit",
   day: "2-digit"});
@@ -60,7 +72,8 @@ export function downloadLog(name, data, format) {
     return;
   }
   const t = (key, values) => game.i18n.format(`STAGECRAFT.SessionLog.Markdown.${key}`, values ?? {});
-  foundry.utils.saveDataToFile(logMarkdown(data, {t, time, date, duration}), "text/markdown", `${name}.md`);
+  foundry.utils.saveDataToFile(logMarkdown(data, {t, time, date, duration, clock, seconds,
+    percent}), "text/markdown", `${name}.md`);
 }
 
 /**

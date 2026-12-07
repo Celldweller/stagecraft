@@ -28,6 +28,7 @@ import { getStageBackground, getStageScene } from "./stage-scene.mjs";
 import { isViewLocked } from "./view-lock.mjs";
 import { keepOnCommonDisplay } from "./common-display.mjs";
 import { DIP, normalizeStageTransition, revealFor } from "./lib/stage-transitions.mjs";
+import { stageDrawn } from "./player-timing.mjs";
 
 const HOLD_ID = `${MODULE_ID}-stage-hold`;
 
@@ -168,6 +169,8 @@ export function registerStageHold() {
   Hooks.on("canvasReady", board => {
     const layer = document.getElementById(HOLD_ID);
     const onStage = remember(board);
+    // A player measuring the switch while a session log records: the new image is drawn.
+    if ( onStage ) stageDrawn(drawn?.src);
     if ( layer && onStage && (layer.dataset.transition !== "none") ) reveal(layer);
     else release();
   });

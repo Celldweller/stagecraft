@@ -53,6 +53,7 @@ import { watchUiInsets } from "./ui-insets.mjs";
 import { anonymousCardsEnabled, getNameTags, isNameUnknown, nameTagsOfCards } from "./name-tags.mjs";
 import { NAME_TAG_REVEALS } from "./lib/name-tags.mjs";
 import { notifyError } from "./notify.mjs";
+import { finishTiming, startTiming } from "./player-timing.mjs";
 
 /** Hook fired after the shown cards changed: `(state)`. */
 export const CARDS_HOOK = `${MODULE_ID}.shownCardsUpdated`;
@@ -106,8 +107,9 @@ async function store(state) {
     if ( unfit.includes(speaking) ) speaking = null;
     warnUnfit(unfit, cards);
   }
+  // With the GM's server time: players measure their load time from it while a session log records.
   await setSetting("shownCards", sanitizeShownCards({...state, cards, speaking, anonymous,
-    dialog: cards.length ? dialog : null}));
+    dialog: cards.length ? dialog : null, at: game.time.serverTime}));
 }
 
 /** Changes of the shown cards, one after the other (see `change`). */
@@ -287,13 +289,57 @@ export async function removeAllCards() {
   await change(() => ({cards: [], speaking: null}));
 }
 
+/**
+ * Load times of cards coming into view on a player's client while a session log records, by image path
+ * (player-timing.mjs): begun as the change arrives, ended once the image is decoded and in place.
+ * @type {Map<string, import("./player-timing.mjs").TimingToken & {waited?: number}>}
+ */
+const timings = new Map();
+
+/**
+ * Begin measuring the cards that come into view with a change; forget those that left it.
+ * @param {import("./lib/cards.mjs").ShownCards} before
+ * @param {import("./lib/cards.mjs").ShownCards} after
+ */
+function timeArrivals(before, after) {
+  const shown = new Set(visibleCards(after).map(c => c.path));
+  for ( const path of timings.keys() ) if ( !shown.has(path) ) timings.delete(path);
+  // Cards appear only on the stage scene.
+  if ( viewsOtherScene() ) return;
+  const was = new Set(visibleCards(before).map(c => c.path));
+  for ( const path of shown ) {
+    if ( was.has(path) ) continue;
+    const token = startTiming("card", path, after.at);
+    if ( token ) timings.set(path, token);
+  }
+}
+
+/**
+ * A card's image is decoded and in place: end its measurement, if one runs.
+ * @param {string} path
+ */
+function finishCardTiming(path) {
+  const token = timings.get(path);
+  if ( !token ) return;
+  timings.delete(path);
+  finishTiming(token, {wait: token.waited ?? 0});
+}
+
 /** Setting onChange (all clients): forget the cached state, redraw (after the sidebar, if it collapses), tell the UI. */
 export function onShownCardsChanged() {
   const before = getShownCards();
   const previous = before.cards;
   cache = null;
   const moved = moveMarker(marker, previous, getShownCards().cards);
-  if ( collapseBeforeCards(before, getShownCards()) ) collapseSidebar().finally(renderCards);
+  timeArrivals(before, getShownCards());
+  if ( collapseBeforeCards(before, getShownCards()) ) {
+    collapseSidebar().finally(() => {
+      // The cards wait for the sidebar before they load.
+      const now = performance.now();
+      for ( const token of timings.values() ) token.waited ??= now - token.received;
+      renderCards();
+    });
+  }
   else renderCards();
   Hooks.callAll(CARDS_HOOK, getShownCards());
   if ( moved !== marker ) {
@@ -540,7 +586,9 @@ function loadImage(card, path) {
     face.querySelector(":scope > img")?.remove();
     face.prepend(img);
     card.classList.add("ready");
+    finishCardTiming(path);
   }).catch(() => {
+    timings.delete(path);
     if ( card.dataset.path !== path ) return;
     console.warn(`${MODULE_ID} | Card image could not be loaded: ${path}`);
     if ( !card.querySelector(".card-layer-face > img") ) {
@@ -563,6 +611,8 @@ function turnCard(card, path) {
   img.src = path;
   Promise.all([img.decode(), nameTagLoaded(card)]).then(async () => {
     if ( (card.dataset.path !== path) || !card.isConnected ) return;
+    // Ready to show: the turn that follows is a transition of the settings, no load time.
+    finishCardTiming(path);
     const face = card.querySelector(".card-layer-face");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const half = reduced ? TURN_REDUCED_HALF_MS : TURN_MS / 2;
@@ -584,6 +634,7 @@ function turnCard(card, path) {
     face.animate(back, {duration: half, easing: "ease-out"});
     out.cancel();
   }).catch(() => {
+    timings.delete(path);
     if ( card.dataset.path !== path ) return;
     // The old person must not stay under the new name.
     console.warn(`${MODULE_ID} | Card image could not be loaded: ${path}`);

@@ -2,7 +2,7 @@
   "id": "stagecraft",
   "title": "Stagecraft",
   "description": "Mood images as backgrounds of a single stage scene, and NPC cards as a scene-independent HTML layer.",
-  "version": "13.5.1",
+  "version": "13.6.0",
   "compatibility": {
     "minimum": "13.351",
     "verified": "13.351",
@@ -17,7 +17,7 @@
   "license": "LICENSE",
   "bugs": "https://github.com/Celldweller/stagecraft/issues",
   "manifest": "https://raw.githubusercontent.com/Celldweller/stagecraft/v13/module.json",
-  "download": "https://github.com/Celldweller/stagecraft/releases/download/13.5.1/module.zip",
+  "download": "https://github.com/Celldweller/stagecraft/releases/download/13.6.0/module.zip",
   "esmodules": [
     "scripts/stagecraft.mjs"
   ],

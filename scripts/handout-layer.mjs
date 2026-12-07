@@ -50,6 +50,7 @@ import { keepOnCommonDisplay } from "./common-display.mjs";
 import { watchUiInsets } from "./ui-insets.mjs";
 import { collapseBeforeHandout, collapseSidebar } from "./sidebar-collapse.mjs";
 import { notifyError } from "./notify.mjs";
+import { finishTiming, startTiming } from "./player-timing.mjs";
 
 /** Hook fired after the shown handout changed: `(state|null)`. */
 export const HANDOUT_HOOK = `${MODULE_ID}.shownHandoutUpdated`;
@@ -90,7 +91,8 @@ export function getShownHandout() {
  */
 async function store(state) {
   if ( !game.user.isGM ) throw new Error(game.i18n.localize("STAGECRAFT.Errors.GMOnly"));
-  await setSetting("shownHandout", state ?? {});
+  // With the GM's server time: players measure their load time from it while a session log records.
+  await setSetting("shownHandout", state ? {...state, at: game.time.serverTime} : {});
 }
 
 /**
@@ -695,11 +697,16 @@ export function renderHandout() {
   // Sequence: the old one leaves while the new image is decoded.
   if ( how === "sequence" ) leave(current);
   const started = performance.now();
+  // A player measuring while a session log records: from the GM's change until the image is ready to come.
+  const timing = startTiming("handout", state.path, state.at);
   // Collapsing the sidebar runs while the image loads; the handout comes once both are done.
   const sidebar = collapseBeforeHandout(change) ? collapseSidebar() : null;
   loadImage(state).then(async ({image, framed: withFrame}) => {
+    const loaded = performance.now();
     if ( sidebar ) await sidebar.catch(() => {});
     if ( my !== token ) return;
+    // The entrance and a "sequence" switch's wait for the old one to leave are transitions, no load time.
+    finishTiming(timing, {wait: sidebar ? performance.now() - loaded : 0});
     const frame = currentFrame();
     // In place only with the same frame; a handout with the frame and one without cross-fade instead.
     const sameFrame = frame && (frame.classList.contains("framed") === withFrame);

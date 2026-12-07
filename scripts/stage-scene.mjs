@@ -23,6 +23,7 @@ import {
 import { LOCK_VIEW_ID, lockViewConflicts } from "./lib/lock-view.mjs";
 import { isCrossOrigin } from "./lib/origin.mjs";
 import { presetFor } from "./light-presets.mjs";
+import { stagePreloadRequested, stagePreloaded } from "./player-timing.mjs";
 
 /** Hook fired when the stage scene setting changed, or the stage scene was updated, activated or deleted. */
 export const STAGE_SCENE_HOOK = `${MODULE_ID}.stageSceneUpdated`;
@@ -371,7 +372,8 @@ function preloadForPlayers(scene, src) {
       done();
     }, PRELOAD_TIMEOUT_MS);
     pending.set(id, {waiting: new Set(viewers), resolve: done});
-    game.socket.emit(SOCKET_EVENT, {type: "preload", id, src}, {recipients: viewers});
+    // With the GM's server time: players measure their load time from it while a session log records.
+    game.socket.emit(SOCKET_EVENT, {type: "preload", id, src, at: game.time.serverTime}, {recipients: viewers});
   });
 }
 
@@ -448,7 +450,9 @@ async function onSocketMessage(data, senderId) {
   const sender = game.users.get(senderId);
   if ( message.type === "preload" ) {
     if ( !sender?.isGM ) return;
+    stagePreloadRequested(message.src, message.at);
     const texture = await foundry.canvas.loadTexture(message.src);
+    stagePreloaded(message.src);
     game.socket.emit(SOCKET_EVENT, {type: "preloaded", id: message.id, ok: Boolean(texture)}, {recipients: [senderId]});
     return;
   }

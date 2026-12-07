@@ -13,6 +13,7 @@ import {
 import {
   getRecording, onSessionLogSettingChanged, registerSessionLog, startRecording, stopRecording
 } from "./session-log.mjs";
+import { registerPlayerTiming } from "./player-timing.mjs";
 import { onDismissedChanged } from "./tag-review.mjs";
 import { onNameTagsSettingChanged, registerAnonymousCards, setNamesKnown } from "./anonymous-cards.mjs";
 import { isNameUnknown, onUnknownNamesChanged } from "./name-tags.mjs";
@@ -615,6 +616,7 @@ Hooks.once("ready", () => {
   registerSidebarCollapse();
   registerAnonymousCards();
   registerSessionLog().catch(err => console.error(`${MODULE_ID} | The session log could not be picked up.`, err));
+  registerPlayerTiming();
   // The session strip opens again if it was open at the last load in this browser.
   if ( game.user.isGM && getSetting("sessionStripOpen") ) {
     withGMApps(apps => apps.SessionStrip.open())

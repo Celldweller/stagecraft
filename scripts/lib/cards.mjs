@@ -21,6 +21,8 @@
  * No Foundry globals in here, so everything is testable with `node --test`.
  */
 
+import { serverMoment } from "./player-timing.mjs";
+
 /** At most this many cards in the cast, shown or hidden; more would be too small to recognise. */
 export const MAX_SHOWN_CARDS = 12;
 
@@ -67,6 +69,7 @@ const MAX_LENGTH = 1024;
  * @property {true} [turn]  The state replaced the previous one as a dialog switch.
  * @property {string} [dialog]  Id of the saved dialog the cards come from.
  * @property {Record<string, string>} [anonymous]  Name tag id by key of a shown card whose name is unknown.
+ * @property {number} [at]  When the GM stored it, in Foundry's server time (players measure their load times).
  */
 
 /** @returns {ShownCards} */
@@ -110,6 +113,8 @@ export function sanitizeShownCards(data) {
     }
     if ( Object.keys(anonymous).length ) state.anonymous = anonymous;
   }
+  const at = serverMoment(data.at);
+  if ( at ) state.at = at;
   return state;
 }
 

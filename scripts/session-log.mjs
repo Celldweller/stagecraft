@@ -11,6 +11,8 @@
  *   reload goes on while the last sign of life (every minute) is at most five minutes old, else the recording ends
  *   at that sign of life.
  * - Only the browser that started a recording records it; another GM's buttons do not show it.
+ * - While it runs, the players measure their load times and report them to this browser (player-timing.mjs); each
+ *   report becomes an event `timing`, with the player's name and the image's name from this GM's index.
  */
 import { MODULE_ID } from "./constants.mjs";
 import { getSetting, setSetting } from "./settings.mjs";
@@ -25,6 +27,8 @@ import { pickSession, sessionValues } from "./lib/session.mjs";
 import {
   HEARTBEAT_INTERVAL, SESSION_LOG_KIND, lastView, normalizeRecording, recordingOnLoad, recordingOnStart, viewEvents
 } from "./lib/session-log.mjs";
+import { SOCKET_EVENT } from "./lib/stage.mjs";
+import { TIMING_MESSAGE, reportLimiter, validateTimingMessage } from "./lib/player-timing.mjs";
 
 /** Hook fired when a recording starts or stops in this browser: `(state)`, see `getRecording`. */
 export const RECORDING_HOOK = `${MODULE_ID}.recordingUpdated`;
@@ -136,6 +140,65 @@ function currentSession() {
 }
 
 /* -------------------------------------------- */
+/*  Load times of the players                   */
+/* -------------------------------------------- */
+
+/**
+ * Tell the players to measure their load times and report them here, or to stop.
+ * @param {boolean} on
+ * @param {object} [options]
+ * @param {string[]} [options.to]      Only these users; default all.
+ * @param {boolean} [options.reply]    It answers a player's query (the player joined during the recording).
+ */
+function announceTiming(on, {to, reply=false}={}) {
+  const message = on ? {type: TIMING_MESSAGE, op: "on", reply} : {type: TIMING_MESSAGE, op: "off"};
+  if ( to ) game.socket.emit(SOCKET_EVENT, message, {recipients: to});
+  else game.socket.emit(SOCKET_EVENT, message);
+}
+
+/**
+ * The name of an image for the export: the stage name or location with its variant, or the card's or handout's
+ * name with its variant; the file name if the index does not know it.
+ * @param {string} kind
+ * @param {string} path
+ * @returns {string}
+ */
+function imageName(kind, path) {
+  const index = {stage: getStageIndex, card: getCardIndex, handout: getHandoutIndex}[kind]?.();
+  const location = index?.locations.find(l => l.variants.some(v => v.files.some(f => f.path === path)));
+  if ( !location ) return baseName(path);
+  const variant = location.variants.find(v => v.files.some(f => f.path === path))?.variant;
+  const name = ((kind === "stage") && getStageNames()[location.key]) || location.name;
+  return variant ? `${name} (${variant})` : name;
+}
+
+/** Whether a player's report is accepted: a player sending far more than any table produces is cut off. */
+const acceptReport = reportLimiter();
+
+/**
+ * A player's report: written into the running recording. Other messages of the load times are the players' own.
+ * @param {unknown} data
+ * @param {string} senderId  Set by the server from the sender's session; cannot be forged.
+ */
+function onTimingMessage(data, senderId) {
+  const message = validateTimingMessage(data);
+  if ( !message || !state?.running ) return;
+  const sender = game.users.get(senderId);
+  if ( !sender?.active || sender.isGM ) return;
+  if ( message.op === "query" ) {
+    announceTiming(true, {to: [senderId], reply: true});
+    return;
+  }
+  if ( (message.op !== "report") || !acceptReport(senderId, performance.now()) ) return;
+  const {report} = message;
+  const timing = {user: {id: sender.id, name: sender.name}, ...report};
+  if ( report.path ) timing.name = imageName(report.kind, report.path);
+  const event = {at: new Date().toISOString(), type: "timing", timing};
+  changeGMDataFile(SESSION_LOG_KIND, state.name, [{op: "logEvents", events: [event]}])
+    .catch(err => console.warn(`${MODULE_ID} | A load time could not be recorded.`, err));
+}
+
+/* -------------------------------------------- */
 /*  Recording                                   */
 /* -------------------------------------------- */
 
@@ -219,6 +282,7 @@ export function startRecording() {
     await saveState();
     attach();
     await capture();
+    announceTiming(true);
     Hooks.callAll(RECORDING_HOOK, getRecording());
     return name;
   });
@@ -235,6 +299,7 @@ export function stopRecording() {
     const now = Date.now();
     detach();
     const {name} = state;
+    announceTiming(false);
     state = {...state, running: false, stoppedAt: now};
     await saveState();
     await changeGMDataFile(SESSION_LOG_KIND, name, [{op: "logStop", at: new Date(now).toISOString()}]);
@@ -260,6 +325,7 @@ export async function onSessionLogSettingChanged() {
  */
 export async function registerSessionLog() {
   if ( !game.user.isGM ) return;
+  game.socket.on(SOCKET_EVENT, onTimingMessage);
   const {state: next, resume, stopAt} = recordingOnLoad(normalizeRecording(getSetting("sessionRecording")), Date.now());
   state = next;
   if ( !state ) return;
@@ -284,5 +350,6 @@ export async function registerSessionLog() {
   await saveState();
   attach();
   await capture();
+  announceTiming(true);
   Hooks.callAll(RECORDING_HOOK, getRecording());
 }
