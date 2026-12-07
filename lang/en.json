@@ -223,6 +223,7 @@
       "Info": "Filtering and Index",
       "RescanWhere": "Rescan: window menu ⋮ at the top right",
       "ToggleOn": "{label}: on. {hint}",
+      "ToggleOnPlayersOnly": "{label}: on, for the players only (you are not in the player view). {hint}",
       "ToggleOff": "{label}: off. {hint}",
       "InfoSearch": "Search",
       "InfoIndex": "Index",

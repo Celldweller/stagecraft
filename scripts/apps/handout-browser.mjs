@@ -162,7 +162,7 @@ export class HandoutBrowser extends MediaBrowser {
   /** @override */
   _headerToggles() {
     return [{setting: "collapseSidebarOnHandouts", icon: "fa-solid fa-sidebar-flip", label: "STAGECRAFT.Sidebar.Collapse",
-      hint: "STAGECRAFT.Sidebar.CollapseOnHandoutsHint"}];
+      hint: "STAGECRAFT.Sidebar.CollapseOnHandoutsHint", playerView: true}];
   }
 
   /** @override */

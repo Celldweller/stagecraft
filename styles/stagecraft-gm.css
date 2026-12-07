@@ -136,6 +136,14 @@
     color: var(--color-cool-5);
   }
 
+  /* On, but acting for the players only: the GM is not in the player view, so their own sidebar stays. Outlined in
+     the same colour instead of filled; the tooltip says why. */
+  .stage-browser-toggle[aria-pressed="true"][data-players-only] {
+    background: none;
+    border-color: var(--stage-selected-color);
+    color: var(--stage-selected-color);
+  }
+
   /* Pickers in the header (card position, stage transition): a button showing the value in force, opening a small
      menu (a popover anchored to it where the browser supports it, centred otherwise). The entry in force has a
      check, the card position's default a note. The menu frame is shared with the history "Recently shown". */

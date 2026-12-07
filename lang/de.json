@@ -223,6 +223,7 @@
       "Info": "Filter und Index",
       "RescanWhere": "Neu einlesen: Fenstermenü ⋮ oben rechts",
       "ToggleOn": "{label}: an. {hint}",
+      "ToggleOnPlayersOnly": "{label}: an, nur für die Spieler (du bist nicht in der Spieler-Ansicht). {hint}",
       "ToggleOff": "{label}: aus. {hint}",
       "InfoSearch": "Suchen",
       "InfoIndex": "Index",
