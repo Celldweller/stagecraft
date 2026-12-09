@@ -45,6 +45,7 @@ import { retryFailedImages } from "./image-retry.mjs";
 import { notifyError } from "../notify.mjs";
 import { PLAYER_VIEW_HOOK, isPlayerView } from "../view-lock.mjs";
 import { SESSION_ORDER_HOOK, moveSessionLocation, sessionLocationRanks } from "../session-order.mjs";
+import { NAME_SORT_HOOK, sortsByCustomName } from "../name-sort.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -446,6 +447,9 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
       [SESSION_LOG_SETTING_HOOK, () => this.#markRecording()],
       [SESSION_ORDER_HOOK, () => {
         if ( this.#manualSession ) this.#reorder();
+      }],
+      [NAME_SORT_HOOK, () => {
+        if ( this.element?.isConnected ) this.#reorder();
       }],
       ...this._browserHooks()
     ];
@@ -931,7 +935,8 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#recent ??= getRecent(this.kind);
     const choice = this.#sortChoice();
     const manual = this.#manualRanks(choice);
-    const {grouped, sections} = sortRecords([...this.#records.values()], choice, {recent: this.#recent, manual});
+    const {grouped, sections} = sortRecords([...this.#records.values()], choice,
+      {recent: this.#recent, manual, customNames: sortsByCustomName()});
     this.#groups = grouped ? sections.map(s => ({value: s.value, keys: s.records.map(r => r.key)})) : [];
     return sections.map(s => s.records);
   }
@@ -1491,6 +1496,23 @@ export class MediaBrowser extends HandlebarsApplicationMixin(ApplicationV2) {
    */
   _refilter() {
     if ( this.element?.isConnected ) this.#applyFilter();
+  }
+
+  /**
+   * The custom names changed (stage names) while the tiles stay: the search finds the new ones, and with the setting
+   * "Sort by Name" on the custom names the tiles move to their new places. Otherwise only filtered again, so no
+   * tile moves (moving a focused one loses the focus where `moveBefore` is missing).
+   * @param {Record<string, string>} names  Custom names by location key.
+   * @protected
+   */
+  _customNamesChanged(names) {
+    for ( const record of this.#records.values() ) {
+      if ( Object.hasOwn(names, record.key) ) record.customName = names[record.key];
+      else delete record.customName;
+    }
+    if ( !this.element?.isConnected ) return;
+    if ( sortsByCustomName() ) this.#reorder();
+    else this.#applyFilter();
   }
 
   /**

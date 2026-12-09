@@ -14,3 +14,9 @@ export const SOCKET_NAME = `module.${MODULE_ID}`;
  * names it without loading the GM's windows.
  */
 export const HANDOUT_BROWSER_LAYOUT_HOOK = `${MODULE_ID}.handoutBrowserLayoutUpdated`;
+
+/** Hook called when the setting "Sort by Name" changes (name-sort.mjs). */
+export const NAME_SORT_HOOK = `${MODULE_ID}.nameSortUpdated`;
+
+/** Hook called when the macro bar changes how it shows: always, on hover at the bottom edge, or hidden (bottom-bars.mjs). */
+export const BOTTOM_BARS_HOOK = `${MODULE_ID}.bottomBarsUpdated`;

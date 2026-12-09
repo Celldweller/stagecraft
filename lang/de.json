@@ -62,6 +62,12 @@
         "Name": "Muster für Varianten",
         "Hint": "Wie Varianten in den Dateinamen von Stages und Cards erkannt werden. Eine Vorlage mit {name} und {variant}, zum Beispiel {name} ({variant}), oder ein regulärer Ausdruck zwischen Schrägstrichen mit den benannten Gruppen name und variant."
       },
+      "NameSort": {
+        "Name": "Sortieren nach Namen",
+        "Hint": "Wonach Stage-Browser, Handout-Browser und Session-Leiste sortieren, wenn sie nach Namen sortieren: nach dem Dateinamen oder, wo einer gesetzt ist, nach dem Stage-Namen bzw. dem Namen eines Handouts für die Spieler, sonst nach dem Dateinamen. Die Suche findet in jedem Fall beide. Nur für diesen Browser.",
+        "file": "Dateiname",
+        "custom": "Eigener Name, dann Dateiname"
+      },
       "ThumbSource": {
         "Name": "Speicher für Vorschaubilder",
         "Hint": "Wo die Vorschaubilder der Stages liegen. „Automatisch“ nimmt auf The Forge die Asset Library, sonst die Benutzerdaten.",
@@ -107,7 +113,15 @@
         "Session": "Session",
         "Tags": "Tags",
         "GMData": "GM-Daten",
-        "Handouts": "Handouts"
+        "Handouts": "Handouts",
+        "Interface": "Oberfläche"
+      },
+      "MacroBar": {
+        "Name": "Makroleiste",
+        "Hint": "Wie die Makroleiste für dich erscheint: immer, erst wenn der Mauszeiger einen Moment am unteren Bildschirmrand verweilt (braucht eine Maus; auf einem Touchscreen ist die Leiste so nicht erreichbar), oder gar nicht. Die Makro-Tasten 1–0 wirken in jedem Fall. Das Tastenkürzel „Makroleiste umschalten“ (Steuerung konfigurieren) wechselt zwischen dieser Wahl und „Immer sichtbar“. Für einen GM gilt sie auch für die offene Session-Leiste: zusammen mit der Makroleiste oder an ihrer Stelle, solange die Session-Leiste sie ersetzt. Gilt nur in diesem Browser.",
+        "shown": "Immer sichtbar",
+        "hover": "Beim Verweilen am unteren Rand",
+        "hidden": "Ausgeblendet"
       },
       "SessionStripReplacesHotbar": {
         "Name": "Session-Leiste ersetzt die Makroleiste",
@@ -715,6 +729,10 @@
       "CloseHandout": {
         "Name": "Handout schließen",
         "Hint": "Das gezeigte Handout wegnehmen. Escape tut dasselbe, solange kein Fenster den Fokus hat."
+      },
+      "toggleMacroBar": {
+        "Name": "Makroleiste umschalten",
+        "Hint": "Wechselt die Makroleiste zwischen der Einstellung „Makroleiste“ und „Immer sichtbar“, ohne die Einstellung zu ändern. Ohne Wirkung, solange die Einstellung „Immer sichtbar“ ist."
       }
     },
     "CardsOnStageSwitch": {
@@ -1064,6 +1082,13 @@
       "SavedNone": "Handouts erscheinen ohne Rahmen.",
       "Save": "Speichern",
       "Strength": "Stärke"
+    },
+    "MacroBar": {
+      "State": {
+        "shown": "Makroleiste: immer sichtbar",
+        "hover": "Makroleiste: beim Verweilen am unteren Rand",
+        "hidden": "Makroleiste: ausgeblendet"
+      }
     }
   }
 }

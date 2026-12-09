@@ -4,13 +4,15 @@
  * - `--ui-left`: the right edge of the scene controls;
  * - `--ui-top-left`: the bottom of the scene navigation's visible entries;
  * - `--ui-right`: the room the sidebar takes on the right;
- * - `--ui-bottom`: the hotbar at the bottom;
+ * - `--ui-bottom`: the hotbar at the bottom, 0 while it is collapsed below the edge or hidden (bottom-bars.mjs);
  * - `--ui-bottom-left`: the player list at the bottom left where it reaches past the scene controls;
  * - `--ui-bottom-right`: the chat input at the bottom right while it stands outside the collapsed sidebar;
- * - `--ui-strip`: the GM's session strip at the bottom while it is open (players have none).
+ * - `--ui-strip`: the GM's session strip at the bottom while it is open (players have none), 0 while collapsed or
+ *   hidden like the hotbar.
  * Measured once per frame at most, on window resizes and whenever one of these elements changes its size.
  */
-import { MODULE_ID } from "./constants.mjs";
+import { BOTTOM_BARS_HOOK, MODULE_ID } from "./constants.mjs";
+import { BAR_CLASSES } from "./lib/bottom-bars.mjs";
 
 /**
  * Foundry's UI the layers keep clear of (v14). The scene navigation element spans the whole column, so its visible
@@ -21,7 +23,7 @@ const UI_SELECTORS = Object.freeze(["#scene-controls", "#players", "#players > *
 
 /** Hooks after which the UI elements may have been replaced. */
 const UI_HOOKS = Object.freeze(["collapseSidebar", "renderSceneNavigation", "renderSceneControls", "renderHotbar",
-  "renderChatLog", "renderPlayers", "renderSessionStrip", "closeSessionStrip"]);
+  "renderChatLog", "renderPlayers", "renderSessionStrip", "closeSessionStrip", BOTTOM_BARS_HOOK]);
 
 /** @type {Set<HTMLElement>}  The layers that get the measurements. */
 const layers = new Set();
@@ -35,9 +37,11 @@ function measureUi() {
   const box = selector => visible(document.querySelector(selector));
   const controls = box("#scene-controls");
   const sidebar = box("#sidebar");
-  const hotbar = box("#hotbar");
+  // Collapsed, the hotbar and the strip lie below the edge; revealed, above the layers. Either way they take no room.
+  const collapsed = document.body.classList.contains(BAR_CLASSES.collapsed);
+  const hotbar = collapsed ? null : box("#hotbar");
   const chat = box("#chat-message");
-  const strip = box(`#${MODULE_ID}-session-strip`);
+  const strip = collapsed ? null : box(`#${MODULE_ID}-session-strip`);
   // The player list element is as narrow as the scene controls; its content reaches further.
   const playerParts = [...document.querySelectorAll("#players > *")].map(visible).filter(Boolean);
   const players = playerParts.length ? {top: Math.min(...playerParts.map(r => r.top)),

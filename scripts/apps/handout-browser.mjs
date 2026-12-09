@@ -101,8 +101,9 @@ export class HandoutBrowser extends MediaBrowser {
       const all = mergeTagLists(files.map(f => getTags(f.path)));
       const {buttons: variants, records: variantRecords} = tileVariants(handout);
       const path = variants[0].path;
-      records.set(handout.key, {key: handout.key, name: handout.name, variants: variantRecords, tags: all,
-        folders: []});
+      records.set(handout.key, {key: handout.key, name: handout.name,
+        ...(Object.hasOwn(playerNames, handout.key) ? {customName: playerNames[handout.key]} : {}),
+        variants: variantRecords, tags: all, folders: []});
       return {
         key: handout.key,
         name: handout.name,

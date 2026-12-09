@@ -56,7 +56,7 @@ import {
 import { MAX_SHOWN_CARDS } from "../lib/cards.mjs";
 import { SESSION_PREFIX } from "../lib/sort.mjs";
 import {
-  SESSION_TABS, fileStem, pickSession, sessionDialogs, sessionEntries, sessionTab, sessionValues
+  SESSION_TABS, fileStem, pickSession, sessionDialogs, sessionTab, sessionValues
 } from "../lib/session.mjs";
 import { askEndDialog, confirmLights } from "./stage-prompts.mjs";
 import { StageBrowser } from "./stage-browser.mjs";
@@ -69,12 +69,14 @@ import {
 } from "../handout-layer.mjs";
 import { retryFailedImages } from "./image-retry.mjs";
 import {
-  SESSION_ORDER_HOOK, entryKey, getSessionOrder, orderEntries, setSessionOrder, stepSessionKey
+  SESSION_ORDER_HOOK, entryKey, getSessionOrder, orderEntries, orderedSessionEntries, setSessionOrder, stepSessionKey
 } from "../session-order.mjs";
+import { NAME_SORT_HOOK } from "../name-sort.mjs";
 import { moveKeys } from "../lib/session-order.mjs";
 import { edgeScrollSpeed, rowDropPlace } from "../lib/row-drag.mjs";
 import { isOpen } from "./app-state.mjs";
 import { notifyError } from "../notify.mjs";
+import { showBarsForStrip } from "../bottom-bars.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -95,7 +97,7 @@ const RIGHT_HOOKS = ["collapseSidebar", "changeSidebarTab", "renderChatInput"];
 
 /** Hooks that change what the strip lists: rendered again, a burst of them once. */
 const CONTENT_HOOKS = [stageIndex.hook, cardIndex.hook, handoutIndex.hook, TAGS_HOOK, DIALOGS_HOOK, STAGE_NAMES_HOOK,
-  HANDOUT_NAMES_HOOK, SESSION_ORDER_HOOK];
+  HANDOUT_NAMES_HOOK, SESSION_ORDER_HOOK, NAME_SORT_HOOK];
 
 /** The browsers behind the buttons below the session choice, by their action. */
 const BROWSERS = Object.freeze({toggleStageBrowser: StageBrowser, toggleCardBrowser: CardBrowser,
@@ -159,9 +161,14 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     panel: {template: `modules/${MODULE_ID}/templates/session-strip/panel.hbs`, scrollable: [".session-strip-row"]}
   };
 
-  /** Open the strip (GM only) and remember that it is open. */
-  static async open() {
+  /**
+   * Open the strip (GM only) and remember that it is open. Opened by the GM while the macro bar setting hides the
+   * bars, it switches them to "Always Shown" (bottom-bars.mjs); reopened after a reload it stays as it was.
+   * @param {{restore?: boolean}} [options]  `restore`: reopened after a reload.
+   */
+  static async open({restore=false}={}) {
     if ( !game.user.isGM ) return null;
+    if ( !restore ) showBarsForStrip();
     if ( !getSetting("sessionStripOpen") ) await setSetting("sessionStripOpen", true);
     const existing = foundry.applications.instances.get(this.DEFAULT_OPTIONS.id);
     return (existing ?? new this()).render({force: true});
@@ -251,12 +258,12 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( session !== this.#session ) this.#tab = null;
     this.#session = session;
     const names = getStageNames();
-    // Each row in the session's own order; what it does not name yet follows by name. By the name from the file, as in
-    // the browsers, also where a stage or a handout has a name for the players (shown in its label and tooltip).
-    const stageEntries = orderEntries(sessionEntries(stages?.locations, getTags, session), session, "stages");
-    const cardEntries = orderEntries(sessionEntries(cards?.locations, getTags, session), session, "cards");
+    // Each row in the session's own order; what it does not name yet follows by name, as in the browsers: by the name
+    // from the file, or with the setting "Sort by Name" by the stage name or the handout's name for the players.
+    const stageEntries = orderedSessionEntries(stages, session, "stages");
+    const cardEntries = orderedSessionEntries(cards, session, "cards");
     const handoutNames = getHandoutNames();
-    const handoutEntries = orderEntries(sessionEntries(handouts?.locations, getTags, session), session, "handouts");
+    const handoutEntries = orderedSessionEntries(handouts, session, "handouts");
     const dialogList = orderEntries(sessionDialogs(dialogs, session), session, "dialogs", d => d.id);
     const tab = sessionTab({chosen: this.#tab, dialogCount: dialogList.length});
     const tag = session ? `${SESSION_PREFIX}:${session}` : "";
@@ -355,7 +362,7 @@ export class SessionStrip extends HandlebarsApplicationMixin(ApplicationV2) {
   /**
    * The handouts of the session, named like the stages: "Name (file)" with a name for the players, else the file
    * without its extension. The tooltip (show or close, with this label) follows the shown handout.
-   * @param {ReturnType<typeof sessionEntries>} entries
+   * @param {ReturnType<typeof orderedSessionEntries>} entries
    * @param {{entries?: {path: string, file: string, ext: string}[]}|null} index
    * @param {Record<string, string>} names
    */

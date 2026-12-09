@@ -3867,6 +3867,43 @@ body.stagecraft-strip-replaces-hotbar #hotbar {
   display: none;
 }
 
+/* The setting "Macro Bar" applies to the strip as well (scripts/bottom-bars.mjs, stagecraft.css): collapsed, it glides
+   below the edge with the macro bar, by the same distance; hidden, it is not shown. */
+body.stagecraft-bars-collapsed #stagecraft-session-strip {
+  translate: 0 var(--stagecraft-bars-drop, calc(100% + 24px));
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate 200ms ease;
+  }
+}
+
+body.stagecraft-bars-collapsed.stagecraft-bars-revealed #stagecraft-session-strip {
+  translate: none;
+}
+
+/* While it glides, an item passing under the resting pointer is not hovered. */
+body.stagecraft-bars-gliding #stagecraft-session-strip {
+  &,
+  & * {
+    pointer-events: none;
+  }
+}
+
+body.stagecraft-bars-hidden #stagecraft-session-strip {
+  display: none;
+}
+
+/* While Argon – Combat HUD hides the macro bar (class "ech-hidden" on it), the strip is hidden the same way: see-through
+   and out of reach, keeping its size. */
+body.stagecraft-bars-argon #stagecraft-session-strip {
+  opacity: 0;
+
+  &,
+  & * {
+    pointer-events: none;
+  }
+}
+
 /* ---------- Name tags (anonymous cards) ---------- */
 
 /* The profiles on the left, the profile with its preview on the right; the body scrolls above the footer. */
