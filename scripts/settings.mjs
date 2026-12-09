@@ -3,13 +3,14 @@
  * World-scoped settings are shared and only GMs may change them by default.
  * The index cache is client-scoped (the GM's browser), so players never load it.
  */
-import { MODULE_ID } from "./constants.mjs";
+import { MODULE_ID, NAME_SORT_HOOK } from "./constants.mjs";
 import { compileVariantPattern, parseVariantSetting, DEFAULT_VARIANT_TEMPLATE } from "./lib/filenames.mjs";
 import { DEFAULT_SCOPES } from "./lib/filter.mjs";
 import { FIT_MODES } from "./lib/view-lock.mjs";
 import { DEFAULT_STAGE_TRANSITION, STAGE_TRANSITIONS } from "./lib/stage-transitions.mjs";
 import { DEFAULT_TAG_ORDER } from "./lib/tags.mjs";
-import { DEFAULT_SORT } from "./lib/sort.mjs";
+import { DEFAULT_SORT, NAME_SORTS } from "./lib/sort.mjs";
+import { BAR_MODES } from "./lib/bottom-bars.mjs";
 import { DEFAULT_BROWSER_VIEW } from "./lib/browser-view.mjs";
 import { GM_DATA_SOURCES } from "./lib/gm-data.mjs";
 import {
@@ -28,6 +29,7 @@ export const SETTINGS = Object.freeze({
   stageSource: "stageSource",
   stageRoot: "stageRoot",
   variantPattern: "variantPattern",
+  nameSort: "nameSort",
   stageScene: "stageScene",
   stageFit: "stageFit",
   stageTransition: "stageTransition",
@@ -89,6 +91,8 @@ export const SETTINGS = Object.freeze({
   sessionStripSession: "sessionStripSession",
   sessionStripNewest: "sessionStripNewest",
   sessionStripReplacesHotbar: "sessionStripReplacesHotbar",
+  macroBar: "macroBar",
+  macroBarToggled: "macroBarToggled",
   sessionLog: "sessionLog",
   sessionRecording: "sessionRecording",
   recentStages: "recentStages",
@@ -100,6 +104,19 @@ const SOURCES = ["data", "forgevtt", "public", "s3"];
 
 /** Sources the thumbnail cache can be written to. "public" (core data) is read-only; "auto" picks one at runtime. */
 const THUMB_SOURCES = ["auto", "data", "forgevtt", "s3"];
+
+/**
+ * Keep the GM's own client settings out of the players' settings window. Foundry lists every client setting with
+ * `config: true` for every user; `restricted` holds back only menus (world settings are held back by their scope).
+ * Stagecraft marks the client settings that only serve the GM's windows `restricted`, and for a player they leave
+ * the window here. Call once the user is known (`setup`).
+ */
+export function hideGMClientSettings() {
+  if ( game.user.isGM ) return;
+  for ( const setting of game.settings.settings.values() ) {
+    if ( (setting.namespace === MODULE_ID) && (setting.scope === "client") && setting.restricted ) setting.config = false;
+  }
+}
 
 /**
  * Register all settings. Call during the `init` hook.
@@ -133,6 +150,8 @@ const THUMB_SOURCES = ["auto", "data", "forgevtt", "s3"];
  * @param {() => void} callbacks.onShownHandoutChange  Called when the handout shown to everyone changes (all clients).
  * @param {() => void} callbacks.onHandoutLayoutChange  Called when size, card mode or transitions of the handouts
  *   change (all clients).
+ * @param {() => void} callbacks.onMacroBarChange  Called when this user's setting "Macro Bar" changes.
+ * @param {() => void} callbacks.onMacroBarToggledChange  Called when the key "Toggle Macro Bar" switches the macro bar.
  * @param {() => void} callbacks.onHandoutBrowserLayoutChange  Called when the tile layout of this GM's handout browser
  *   changes.
  */
@@ -141,7 +160,7 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
   onCardConfigChange, onHandoutConfigChange, onShownCardsChange, onCardLayoutChange, onLightPresetsChange, onCardDraftChange,
   onCollapseSidebarChange, onDialogsChange, onCardHistoryChange, onStageTransitionChange, onGMDataLocationChange,
   onSessionStripLayoutChange, onSessionLogChange, onNameTagsChange, onShownHandoutChange, onHandoutLayoutChange,
-  onHandoutBrowserLayoutChange}) {
+  onMacroBarChange, onMacroBarToggledChange, onHandoutBrowserLayoutChange}) {
   const {fields} = foundry.data;
 
   game.settings.register(MODULE_ID, SETTINGS.stageSource, {
@@ -226,6 +245,20 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     }),
     default: DEFAULT_VARIANT_TEMPLATE,
     onChange: onVariantPatternChange
+  });
+
+  // What "by name" means in the stage and handout browsers and the session strip (name-sort.mjs): the file name, or
+  // the custom name where one is set, then the file name. Per GM browser, like the browsers' sort order.
+  game.settings.register(MODULE_ID, SETTINGS.nameSort, {
+    name: "STAGECRAFT.Settings.NameSort.Name",
+    hint: "STAGECRAFT.Settings.NameSort.Hint",
+    scope: "client",
+    config: true,
+    restricted: true,
+    type: String,
+    choices: () => Object.fromEntries(NAME_SORTS.map(c => [c, game.i18n.localize(`STAGECRAFT.Settings.NameSort.${c}`)])),
+    default: NAME_SORTS[0],
+    onChange: () => Hooks.callAll(NAME_SORT_HOOK)
   });
 
   // Id of the scene that shows the stages; chosen or created in the "Stage scene" window.
@@ -681,6 +714,26 @@ export function registerSettings({onStageConfigChange, onVariantPatternChange, o
     type: Boolean,
     default: false,
     onChange: onSessionStripLayoutChange
+  });
+  // How the macro bar shows for this user, players included (bottom-bars.mjs): always, on hover at the bottom edge,
+  // or not at all. The key "Toggle Macro Bar" switches between it and "always" (macroBarToggled), kept until the next
+  // press or until this setting changes.
+  game.settings.register(MODULE_ID, SETTINGS.macroBar, {
+    name: "STAGECRAFT.Settings.MacroBar.Name",
+    hint: "STAGECRAFT.Settings.MacroBar.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    choices: () => Object.fromEntries(BAR_MODES.map(m => [m, game.i18n.localize(`STAGECRAFT.Settings.MacroBar.${m}`)])),
+    default: BAR_MODES[0],
+    onChange: onMacroBarChange
+  });
+  game.settings.register(MODULE_ID, SETTINGS.macroBarToggled, {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
+    onChange: onMacroBarToggledChange
   });
   // The session log (session-log.mjs): whether the GMs can record, and the recording of this browser (which one,
   // running or not, the last sign of life, when it stopped; lib/session-log.mjs).

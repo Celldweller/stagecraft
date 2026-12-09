@@ -5,7 +5,7 @@
  * translations are not loaded yet when the `init` hook runs.
  */
 import { HANDOUT_BROWSER_LAYOUT_HOOK, MODULE_ID } from "./constants.mjs";
-import { getSetting, registerSettings } from "./settings.mjs";
+import { getSetting, hideGMClientSettings, registerSettings } from "./settings.mjs";
 import {
   MEDIA_INDEXES, cardIndex, getCardIndex, getHandoutIndex, getStageIndex, handoutIndex, invalidateStageIndex,
   rescanCards, rescanHandouts, rescanStages
@@ -34,6 +34,7 @@ import {
   setDraftCardHidden, showDraft, startDraft, toggleDraftCard, toggleDraftSpeaking
 } from "./card-draft.mjs";
 import { registerSidebarCollapse } from "./sidebar-collapse.mjs";
+import { applyBarsMode, onMacroBarSettingChanged, registerBottomBars, toggleBars } from "./bottom-bars.mjs";
 import {
   HANDOUT_HOOK, HANDOUT_NAMES_HOOK, closeHandout, getHandoutNames, getShownHandout, onCloseHandoutKey,
   onHandoutLayoutChanged, onShownHandoutChanged, registerHandoutLayer, setHandoutName, showHandout, toggleShownHandout
@@ -121,6 +122,7 @@ function gmMenu(name) {
 }
 
 Hooks.once("setup", () => {
+  hideGMClientSettings();
   loadGMApps()?.catch(err => console.error(`${MODULE_ID} | The GM windows could not be loaded.`, err));
 });
 
@@ -162,9 +164,19 @@ Hooks.once("init", () => {
     onNameTagsChange: onNameTagsSettingChanged,
     onShownHandoutChange: onShownHandoutChanged,
     onHandoutLayoutChange: onHandoutLayoutChanged,
-    onHandoutBrowserLayoutChange: () => Hooks.callAll(HANDOUT_BROWSER_LAYOUT_HOOK)
+    onHandoutBrowserLayoutChange: () => Hooks.callAll(HANDOUT_BROWSER_LAYOUT_HOOK),
+    onMacroBarChange: onMacroBarSettingChanged,
+    onMacroBarToggledChange: applyBarsMode
   });
   registerViewLock();
+  applyBarsMode();
+  // Every user, players included (unbound by default): switch the macro bar between the setting and "Always Shown".
+  game.keybindings.register(MODULE_ID, "toggleMacroBar", {
+    name: "STAGECRAFT.Keybindings.toggleMacroBar.Name",
+    hint: "STAGECRAFT.Keybindings.toggleMacroBar.Hint",
+    editable: [],
+    onDown: toggleBars
+  });
   // Keys for the GM, unbound by default (Configure Controls): end the dialog (empty the cast), end the speaker.
   game.keybindings.register(MODULE_ID, "endDialog", {
     name: "STAGECRAFT.Keybindings.EndDialog.Name",
@@ -614,12 +626,14 @@ Hooks.once("ready", () => {
   registerHandoutLayer();
   registerRecent();
   registerSidebarCollapse();
+  registerBottomBars();
   registerAnonymousCards();
   registerSessionLog().catch(err => console.error(`${MODULE_ID} | The session log could not be picked up.`, err));
   registerPlayerTiming();
-  // The session strip opens again if it was open at the last load in this browser.
+  // The session strip opens again if it was open at the last load in this browser; as it was, so a strip hidden with
+  // the macro bar stays hidden.
   if ( game.user.isGM && getSetting("sessionStripOpen") ) {
-    withGMApps(apps => apps.SessionStrip.open())
+    withGMApps(apps => apps.SessionStrip.open({restore: true}))
       .catch(err => console.error(`${MODULE_ID} | The session strip could not open.`, err));
   }
   console.log(`${MODULE_ID} | Ready`);

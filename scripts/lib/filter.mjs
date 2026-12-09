@@ -2,7 +2,8 @@
  * Pure logic of the browser's filter bar: free text with search scopes, tag and variant chips, suggestions.
  * No Foundry globals, testable with `node --test`.
  *
- * - Free text searches the enabled scopes (name, variants, tags, folders); every word must occur.
+ * - Free text searches the enabled scopes (name, variants, tags, folders); every word must occur. The scope "name"
+ *   covers the name from the file and the custom name (a stage name, a handout's name for the players).
  * - A tag chip matches exactly that tag (case-insensitive): `Night` never matches `Nightlund`.
  * - A variant chip keeps locations that have that variant; the tile then shows it.
  * - A chip can exclude instead (`exclude: true`): a tag chip then drops the locations with that tag, a variant chip
@@ -26,7 +27,8 @@ export const MAX_SUGGESTIONS = 8;
 /**
  * @typedef {object} FilterRecord  What the filter knows about one location.
  * @property {string} key
- * @property {string} name
+ * @property {string} name        From the file name.
+ * @property {string} [customName]  The GM's own name for it (stage name, handout name for the players), if set.
  * @property {{key: string, label: string, path: string}[]} variants  `key` is "" for the base variant.
  * @property {string[]} tags
  * @property {string[]} folders
@@ -126,7 +128,7 @@ export function filterTerms(text) {
  */
 export function searchTextOf(record, scopes) {
   const parts = [];
-  if ( scopes.name ) parts.push(record.name);
+  if ( scopes.name ) parts.push(record.name, record.customName ?? "");
   if ( scopes.variants ) parts.push(...record.variants.map(v => v.label));
   if ( scopes.tags ) parts.push(...record.tags);
   if ( scopes.folders ) parts.push(...record.folders);

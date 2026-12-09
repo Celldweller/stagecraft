@@ -992,3 +992,44 @@
     visibility: hidden;
   }
 }
+
+/* ---------- The macro bar per user (scripts/bottom-bars.mjs) ---------- */
+
+/* Collapsed: below the bottom edge. The distance is measured from the top of the upper bar (with the GM's session
+   strip above it, the strip; --stagecraft-bars-drop), so both bars glide together; before the first measurement its
+   own height, Foundry's bottom margin of 16px and a little for the slots' shadows. Revealed, it glides up over the
+   cards and handouts (they keep the room, ui-insets.mjs). `translate` leaves Foundry's own `transform` of the bar
+   (offset beside the camera views) as it is; the transitions repeat Foundry's for the faded interface, because a
+   transition list cannot be extended. */
+body.stagecraft-bars-collapsed #hotbar {
+  translate: 0 var(--stagecraft-bars-drop, calc(100% + 24px));
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate 200ms ease;
+
+    &.faded-ui {
+      transition: opacity var(--ui-fade-delay) var(--ui-fade-duration), transform 250ms ease, translate 200ms ease;
+    }
+
+    &.faded-ui:hover {
+      transition: opacity var(--ui-fade-duration), transform 250ms ease, translate 200ms ease;
+    }
+  }
+}
+
+body.stagecraft-bars-collapsed.stagecraft-bars-revealed #hotbar {
+  translate: none;
+}
+
+/* While it glides, a slot passing under the resting pointer is not hovered (bottom-bars.mjs, glide). */
+body.stagecraft-bars-gliding #hotbar {
+  &,
+  & * {
+    pointer-events: none;
+  }
+}
+
+/* Hidden: not shown at all; the macro keys 1–0 still work. */
+body.stagecraft-bars-hidden #hotbar {
+  display: none;
+}

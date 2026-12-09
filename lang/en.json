@@ -62,6 +62,12 @@
         "Name": "Variant Pattern",
         "Hint": "How variants are recognised in the file names of stages and cards. A template with {name} and {variant}, e.g. {name} ({variant}), or a regular expression between slashes with the named groups name and variant."
       },
+      "NameSort": {
+        "Name": "Sort by Name",
+        "Hint": "What the stage and handout browsers and the session strip sort by when they sort by name: the file name, or the stage name or a handout's name for the players where one is set, otherwise the file name. The search finds both either way. Only in this browser.",
+        "file": "File Name",
+        "custom": "Custom Name, Then File Name"
+      },
       "ThumbSource": {
         "Name": "Preview Image Storage",
         "Hint": "Where preview images of the stages are stored. “Automatic” uses The Forge Asset Library on The Forge and the user data folder otherwise.",
@@ -107,7 +113,15 @@
         "Session": "Session",
         "Tags": "Tags",
         "GMData": "GM Data",
-        "Handouts": "Handouts"
+        "Handouts": "Handouts",
+        "Interface": "Interface"
+      },
+      "MacroBar": {
+        "Name": "Macro Bar",
+        "Hint": "How the macro bar shows for you: always, only once the pointer has rested at the bottom edge of the screen for a moment (needs a mouse; on a touch screen the bar cannot be reached that way), or not at all. The macro keys 1–0 work in every case. The key “Toggle Macro Bar” (Configure Controls) switches between this and “Always Shown”. For a GM it applies to the open session strip as well: together with the macro bar, or in its place while the strip replaces it. Only in this browser.",
+        "shown": "Always Shown",
+        "hover": "Shown on Hover at the Bottom Edge",
+        "hidden": "Hidden"
       },
       "SessionStripReplacesHotbar": {
         "Name": "Session Strip Replaces the Macro Bar",
@@ -715,6 +729,10 @@
       "CloseHandout": {
         "Name": "Close Handout",
         "Hint": "Take the shown handout away. Escape does the same while no window has the focus."
+      },
+      "toggleMacroBar": {
+        "Name": "Toggle Macro Bar",
+        "Hint": "Switches the macro bar between the setting “Macro Bar” and “Always Shown”, without changing the setting. No effect while the setting is “Always Shown”."
       }
     },
     "CardsOnStageSwitch": {
@@ -1063,6 +1081,13 @@
       "SavedNone": "Handouts show without a frame.",
       "Save": "Save",
       "Strength": "Strength"
+    },
+    "MacroBar": {
+      "State": {
+        "shown": "Macro bar: always shown",
+        "hover": "Macro bar: shown on hover at the bottom edge",
+        "hidden": "Macro bar: hidden"
+      }
     }
   }
 }

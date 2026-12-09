@@ -12,7 +12,8 @@ import { MODULE_ID } from "./constants.mjs";
  */
 export const SETTINGS_GROUPS = Object.freeze([
   {id: "files", label: "STAGECRAFT.Settings.Groups.Files",
-    keys: ["stageSource", "stageRoot", "cardSource", "cardRoot", "handoutSource", "handoutRoot", "variantPattern"]},
+    keys: ["stageSource", "stageRoot", "cardSource", "cardRoot", "handoutSource", "handoutRoot", "variantPattern",
+      "nameSort"]},
   {id: "previews", label: "STAGECRAFT.Settings.Groups.Previews", keys: ["thumbSource", "thumbRoot", "thumbnailCache"]},
   {id: "gmData", label: "STAGECRAFT.Settings.Groups.GMData", keys: ["gmDataSource", "gmDataRoot", "gmDataBackups"]},
   {id: "stage", label: "STAGECRAFT.Settings.Groups.Stage", keys: ["stageScene", "stageFit", "stageTransition"]},
@@ -22,7 +23,8 @@ export const SETTINGS_GROUPS = Object.freeze([
   {id: "handouts", label: "STAGECRAFT.Settings.Groups.Handouts",
     keys: ["handoutFrameConfig", "handoutSize", "handoutZoom", "handoutZoomShift", "handoutCards", "handoutOpening",
       "handoutSwitch", "handoutBrowserLayout"]},
-  {id: "session", label: "STAGECRAFT.Settings.Groups.Session", keys: ["sessionStripReplacesHotbar", "sessionLog", "sessionLogs"]},
+  {id: "interface", label: "STAGECRAFT.Settings.Groups.Interface", keys: ["macroBar", "sessionStripReplacesHotbar"]},
+  {id: "session", label: "STAGECRAFT.Settings.Groups.Session", keys: ["sessionLog", "sessionLogs"]},
   {id: "tags", label: "STAGECRAFT.Settings.Groups.Tags", keys: ["tagOrder", "tagReview", "tagTransfer"]}
 ].map(group => Object.freeze(group)));
 

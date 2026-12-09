@@ -7,6 +7,7 @@ import { MODULE_ID } from "./constants.mjs";
 import { changeGMData, getGMData } from "./gm-data.mjs";
 import { getTags } from "./tag-store.mjs";
 import { sessionEntries } from "./lib/session.mjs";
+import { customNameSorter } from "./name-sort.mjs";
 import { variantKey } from "./lib/stage.mjs";
 import { locationRanks, moveKeys, orderByKeys, sessionOrderKey, stepKey } from "./lib/session-order.mjs";
 
@@ -58,14 +59,16 @@ export function orderEntries(entries, session, row, keyOf=entryKey) {
 }
 
 /**
- * The entries of a session in an index (one per variant carrying the tag), in the session's order.
+ * The entries of a session in an index (one per variant carrying the tag), in the session's order; the others follow
+ * by name as the setting "Sort by Name" says (name-sort.mjs).
  * @param {import("./media-index.mjs").MediaIndexData|null} index
- * @param {string} session
- * @param {string} row
+ * @param {string|null} session
+ * @param {string} row  "stages", "cards" or "handouts".
  * @returns {{key: string, name: string, variant: string|null, path: string}[]}
  */
 export function orderedSessionEntries(index, session, row) {
-  return orderEntries(sessionEntries(index?.locations, getTags, session), session, row);
+  const entries = sessionEntries(index?.locations, getTags, session, {customNameOf: customNameSorter(row)});
+  return orderEntries(entries, session, row);
 }
 
 /**

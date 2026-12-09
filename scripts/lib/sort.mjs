@@ -17,6 +17,12 @@ export const SESSION_PREFIX = "Session";
 /** Default: by name; the prefix is kept for "grouped" (Location until another one was chosen). */
 export const DEFAULT_SORT = Object.freeze({mode: "name", prefix: "Location"});
 
+/**
+ * What "by name" means (setting "Sort by Name"): the file name, or the custom name where one is set, then the file
+ * name (`compareNames`).
+ */
+export const NAME_SORTS = Object.freeze(["file", "custom"]);
+
 /** Entries kept in a list "recently shown"; older ones drop out. */
 export const MAX_RECENT = 100;
 
@@ -140,6 +146,20 @@ export function groupPrefixes(order, tags) {
 }
 
 /**
+ * Compare two entries by name: by the name from the file, or with `customNames` by the custom name where one is set
+ * (else the file name), then by the file name. The key decides between equal names.
+ * @param {{key: string, name: string, customName?: string}} a
+ * @param {{key: string, name: string, customName?: string}} b
+ * @param {boolean} [customNames]
+ * @returns {number}
+ */
+export function compareNames(a, b, customNames=false) {
+  const first = customNames
+    ? compareNatural(a.customName || a.name, b.customName || b.name) : 0;
+  return first || compareNatural(a.name, b.name) || compareNatural(a.key, b.key);
+}
+
+/**
  * Sort records into sections.
  * - "name": one section, A–Z with numbers in natural order.
  * - "recent": one section; recently shown first (newest first), the others by name.
@@ -147,15 +167,17 @@ export function groupPrefixes(order, tags) {
  * - "manual": one section; the records with a rank first (lowest first), the others by name. Without ranks by name.
  * - "group": a section per value of the prefix (A–Z; for Session newest first), then the records without one
  *   (value null). A record with several values is in the group that comes first. Within a section by name.
- * @template {{key: string, name: string, tags: string[]}} R
+ * "By name" means the name from the file, or with `customNames` the custom name where one is set (see `compareNames`).
+ * @template {{key: string, name: string, customName?: string, tags: string[]}} R
  * @param {R[]} records
  * @param {unknown} sort
- * @param {{recent?: unknown, manual?: Map<string, number>|null}} [options]  manual: rank of each key ("manual").
+ * @param {{recent?: unknown, manual?: Map<string, number>|null, customNames?: boolean}} [options]
+ *   manual: rank of each key ("manual"); customNames: sort by the custom name, then the file name.
  * @returns {{grouped: boolean, sections: {value: string|null, records: R[]}[]}}
  */
-export function sortRecords(records, sort, {recent=[], manual=null} = {}) {
+export function sortRecords(records, sort, {recent=[], manual=null, customNames=false} = {}) {
   const {mode, prefix} = normalizeSort(sort);
-  const byName = (a, b) => compareNatural(a.name, b.name) || compareNatural(a.key, b.key);
+  const byName = (a, b) => compareNames(a, b, customNames);
   const list = [...records];
 
   if ( mode === "recent" ) {

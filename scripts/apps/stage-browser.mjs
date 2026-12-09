@@ -94,12 +94,14 @@ export class StageBrowser extends MediaBrowser {
     const root = String(index?.root ?? "");
     const records = new Map();
     const order = getTagOrder();
+    const names = getStageNames();
     const tiles = (index?.locations ?? []).map((location, i) => {
       const {buttons: variants, records: variantRecords} = tileVariants(location);
       const tags = mergeTagLists(location.variants.flatMap(v => v.files.map(f => getTags(f.path))));
       records.set(location.key, {
         key: location.key,
         name: location.name,
+        ...(Object.hasOwn(names, location.key) ? {customName: names[location.key]} : {}),
         variants: variantRecords,
         tags,
         folders: foldersOf(location, root)
@@ -160,7 +162,12 @@ export class StageBrowser extends MediaBrowser {
         this.#markLights();
         this.#markPresets();
       }],
-      [STAGE_NAMES_HOOK, () => this.#applyStageNames()],
+      // The search finds the new names and the tiles take their places (filtered again, so a tile that got a name
+      // also leaves "Only Without Stage Name" at once).
+      [STAGE_NAMES_HOOK, () => {
+        this.#applyStageNames();
+        this._customNamesChanged(getStageNames());
+      }],
       [STAGE_SWITCH_HOOK, path => this.#showSwitching(path)],
       [`${MODULE_ID}.stageTransitionUpdated`, () => this.#markTransition()]
     ];
@@ -348,8 +355,6 @@ export class StageBrowser extends MediaBrowser {
         ? game.i18n.format("STAGECRAFT.Stage.NameTooltip", {file: fileName})
         : game.i18n.localize("STAGECRAFT.Stage.NameTooltipUnset");
     }
-    // A tile that got a name leaves "Only Without Stage Name" at once.
-    if ( this.#noNameOnly ) this._refilter();
   }
 
   /** @override */

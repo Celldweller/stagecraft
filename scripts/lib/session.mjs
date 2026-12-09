@@ -6,7 +6,7 @@
  * No Foundry globals in here, so everything is testable with `node --test`.
  */
 import { compareNatural } from "./filenames.mjs";
-import { SESSION_PREFIX, prefixValues } from "./sort.mjs";
+import { SESSION_PREFIX, compareNames, prefixValues } from "./sort.mjs";
 
 /** The tabs beside the stages, in their order. */
 export const SESSION_TABS = Object.freeze(["dialogs", "cards", "handouts"]);
@@ -68,25 +68,29 @@ export function hasSession(tags, session) {
 
 /**
  * The variants of an index whose files carry the tag of a session, by name (natural order), the variants of one
- * location in the index's order.
+ * location in the index's order. By the name from the file, or with `customNameOf` by the custom name where one is set
+ * (see `compareNames` in sort.mjs); the entries keep the name from the file.
  * @param {import("./filenames.mjs").StageLocation[]} locations
  * @param {(path: string) => string[]} tagsOf  Tags of a file.
  * @param {string|null} session
- * @param {(location: import("./filenames.mjs").StageLocation) => string} [nameOf]  Display name (e.g. a stage name).
+ * @param {{customNameOf?: ((location: import("./filenames.mjs").StageLocation) => string|null|undefined)|null}}
+ *   [options]  customNameOf: the custom name to sort by (a stage name, a handout's name for the players).
  * @returns {SessionEntry[]}
  */
-export function sessionEntries(locations, tagsOf, session, nameOf = location => location.name) {
+export function sessionEntries(locations, tagsOf, session, {customNameOf=null} = {}) {
   if ( !session ) return [];
   const found = [];
+  const custom = new Map();
   for ( const location of locations ?? [] ) {
-    const name = nameOf(location);
+    if ( customNameOf ) custom.set(location.key, customNameOf(location) || undefined);
     for ( const variant of location.variants ) {
       if ( !variant.files.some(file => hasSession(tagsOf(file.path), session)) ) continue;
-      found.push({key: location.key, name, variant: variant.variant, path: variant.preferred.path});
+      found.push({key: location.key, name: location.name, variant: variant.variant, path: variant.preferred.path});
     }
   }
   const order = new Map(found.map((entry, i) => [entry, i]));
-  return found.sort((a, b) => compareNatural(a.name, b.name) || compareNatural(a.key, b.key)
+  const sortable = entry => ({key: entry.key, name: entry.name, customName: custom.get(entry.key)});
+  return found.sort((a, b) => compareNames(sortable(a), sortable(b), Boolean(customNameOf))
     || (order.get(a) - order.get(b)));
 }
 
