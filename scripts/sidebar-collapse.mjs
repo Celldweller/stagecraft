@@ -7,9 +7,11 @@
  *   card-layer.mjs.
  * - "collapseSidebarOnHandouts": before a handout is shown (none shown before), on any scene. The handout layer waits
  *   for the sidebar, so the handout takes its place in the free area only once; see handout-layer.mjs.
- * Players always; the GM only in the player view, otherwise the GM's sidebar stays as it is. Each client collapses
- * its own sidebar; a player may open it again.
+ * Players always; the GM only in the player view, otherwise the GM's sidebar stays as it is. Never on a common
+ * display of Monk's Common Display, which keeps its sidebar open for the chat log (common-display.mjs). Each client
+ * collapses its own sidebar; a player may open it again.
  */
+import { isCommonDisplay } from "./common-display.mjs";
 import { getSetting } from "./settings.mjs";
 import { STAGE_SCENE_HOOK, getStageScene, getStageSrc, viewsOtherScene } from "./stage-scene.mjs";
 import { isPlayerView } from "./view-lock.mjs";
@@ -17,9 +19,12 @@ import { isPlayerView } from "./view-lock.mjs";
 /** Failsafe for the sidebar's collapse transition, in case it never ends. */
 const COLLAPSE_TIMEOUT_MS = 600;
 
-/** @returns {boolean}  Whether the collapse applies on this client: players, and the GM in the player view. */
+/**
+ * @returns {boolean}  Whether the collapse applies on this client: players, and the GM in the player view; never a
+ *   common display.
+ */
 export function collapsesHere() {
-  return !game.user.isGM || isPlayerView();
+  return (!game.user.isGM || isPlayerView()) && !isCommonDisplay();
 }
 
 /** @returns {boolean}  Whether the sidebar is open on this client. */
