@@ -417,12 +417,20 @@ export async function switchStage(path, {endDialog}={}) {
     const color = colorFor(entry, image.value.color);
     // Lights and walls of the stage scene are replaced as a whole: the new variant's preset, or none.
     const {lights, walls} = presetFor(entry, scene, image.value.size);
-    // "==" replaces the whole collection (v13; v14 uses foundry.data.operators.ForcedReplacement).
+    // Branch v13: a non-recursive update replaces the whole collections. The server stores embedded documents of an
+    // update only under their own key ("lights", "walls"), so "==lights" would change them only in memory and a
+    // page load would bring back the old ones (v14 uses foundry.data.operators.ForcedReplacement). Non-recursive
+    // also replaces each object field as a whole: the background keeps its other values. Each light and wall gets
+    // its id here: the server would give missing ids only after the change was sent to the clients, which would then
+    // hold ids the server does not know.
+    const data = stageUpdateData({src: path, ...image.value.size, navName, color});
+    const withId = item => ({...item, _id: foundry.utils.randomID()});
     await scene.update({
-      ...stageUpdateData({src: path, ...image.value.size, navName, color}),
-      "==lights": lights,
-      "==walls": walls
-    });
+      ...data,
+      background: {...foundry.utils.deepClone(scene._source.background), ...data.background},
+      lights: lights.map(withId),
+      walls: walls.map(withId)
+    }, {recursive: false});
     console.log(`${MODULE_ID} | Stage scene updated after ${Math.round(performance.now() - started)} ms`);
     endDialog ??= getSetting("cardsOnStageSwitch") === "end";
     Hooks.callAll(`${MODULE_ID}.stageSelected`, path, {endDialog});
